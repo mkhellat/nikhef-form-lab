@@ -193,7 +193,21 @@ only-partially-resolved numerical result (plausibly a slow, log-type
 divergence of the *fully inclusive, uncut* cross section, tamed in any
 real experiment by a nonzero minimum scattering-angle acceptance that
 excludes the near-real-photon corner — not yet derived analytically or
-computed with an acceptance cut here). See
+computed with an acceptance cut here).
+
+**(Updated 2026-11: this thread is resolved. The uncut cross section
+grows only logarithmically, $\sigma\propto\ln^3 s$ (raw integral
+$\sim s\ln^3 s$, leading-log volume $V=A^2\Lambda+3A\Lambda^2+
+\tfrac53\Lambda^3$), and the lecture's "decent" means exactly this
+slow growth, not flatness. A fixed electron-angle cut of 30 mrad gives
+a flat $\sigma_{\rm raw}\approx1300$ from 30 GeV to 100 TeV (gate G5
+of `make -C 06-mc-multiperipheral/kinc2-driver check-xsec-pi0`). A
+fixed $|t|_{\min}$ cut does *not* flatten it, because the pointlike
+tail reaches $|t|\sim s$. `mc_xsec_s_scan.c` was importance-sampled all
+along (`pickin.c` maps $t_1,t_2$ as $dt/t$ and $s_2$ as $ds_2/s_2$) and
+agrees with VEGAS to about 0.1%. Still open: the absolute $\pi^0$
+normalisation, a factor 2.)** The earlier wording above is kept for
+the record. See
 [`notes/topic5-s-scaling-pi0.md`](notes/topic5-s-scaling-pi0.md) and
 [`notes/topic4-pseudoscalar-coupling.md`](notes/topic4-pseudoscalar-coupling.md).
 
