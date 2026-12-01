@@ -3,9 +3,11 @@
  *
  * Rebuilds the thin eemm.c callback the kinc2 README describes:
  * vegas() on the 7-cube, gamgam() for the Jacobian, then a matrix
- * element. Default beam energy is 15 GeV (sqrt(s) = 30 GeV). There
- * is no minimum-|t| cut and no scattering-angle veto, so the soft
- * multiperipheral peak stays in the integral.
+ * element. Default beam energy is 15 GeV (sqrt(s) = 30 GeV). By
+ * default there is no minimum-|t| cut and no angle veto, so the soft
+ * multiperipheral peak stays in the integral (the total cross
+ * section). Optional acceptance cuts (--tmin, --theta-tag, --tag,
+ * --muon-acc) are described just above vetoed() below.
  *
  * Backends (--backend or first positional, default stable):
  *   stable  1/4 * Σ M_ij / (t1 t2 B)^2   with B = civita.bb
@@ -72,6 +74,30 @@
 #include <string.h>
 
 EEMMINPUT eemminput;
+
+/*
+ * Acceptance cuts, all off by default.
+ *
+ * The paper calls total cross sections "irrelevant for most cases";
+ * what an experiment measures is the cross section inside its
+ * acceptance (twophoton.pdf PDF p.10, section IV; part5.pdf p.2,
+ * homework 1). Each cut is a veto: the point is generated as usual,
+ * then thrown away (integrand 0) when it falls outside. A veto never
+ * draws random numbers, so the VEGAS stream is the same with or
+ * without cuts; only the integrand values change.
+ */
+enum {
+	TAG_SINGLE = 0,
+	TAG_ANY = 1,
+	TAG_BOTH = 2,
+	TAG_EMINUS = 3,
+	TAG_EPLUS = 4
+};
+
+static double cut_tmin = 0.0;	/* GeV^2; 0 = off */
+static double cut_theta = 0.0;	/* rad; 0 = off */
+static int cut_tag = TAG_SINGLE;
+static int cut_muon = 0;	/* 1 = paper's "standard detector" */
 
 enum { BE_STABLE = 0, BE_IEEE = 1, BE_CDC = 2, BE_PERIPP = 3 };
 
@@ -184,6 +210,109 @@ static double me_of(int be, const V4 *q1, const V4 *q2, const V4 *Q,
 	return stable_me(q1, q2, Q, p1, p2);
 }
 
+/*
+ * Angle of a particle to the beam axis, folded to [0, pi/2]. st and
+ * ct are sin and cos of its polar angle. atan2(st, |ct|) keeps full
+ * precision for tiny angles, where acos(ct) would lose it all (an
+ * electron at 1e-6 rad has ct = 1 - 5e-13).
+ */
+static double beam_angle(double st, double ct)
+{
+	return atan2(st, fabs(ct));
+}
+
+/*
+ * The paper's muon acceptance (twophoton.pdf PDF p.10, section IV):
+ * "A muon was defined observable when its angle with respect to the
+ * beam axis satisfies the condition |cos theta| < 0.95. Additionally
+ * the muon has to have a perpendicular momentum of at least 1 GeV/c
+ * when |cos theta| < 0.75 or a longitudinal momentum of at least
+ * 1 GeV/c when 0.75 < |cos theta| < 0.95." The second condition
+ * models a cylindrical muon shield (barrel) closed by two endcaps:
+ * in the barrel the muon must cross the iron sideways (pT), in an
+ * endcap along the beam (|pz|).
+ */
+static int muon_seen(double p, double st, double ct)
+{
+	double act = fabs(ct);
+
+	if (!(act < 0.95))
+		return 0;
+	if (act < 0.75)
+		return p * st >= 1.0;	/* pT = p sin(theta) */
+	return p * act >= 1.0;		/* |pL| = p |cos(theta)| */
+}
+
+/*
+ * Returns 1 when the current gamgam() point lies outside the
+ * acceptance. It reads only the lab variables gamgam() and orient()
+ * leave in variab / variad / extra; particle 3 is the outgoing e-
+ * (beam p1 along +z), 5 the e+ (beam p2 along -z), 6 and 7 the
+ * muons.
+ *
+ * --tmin T   |t1| >= T and |t2| >= T, with t1 = (p1 - p3)^2 and
+ *            t2 = (p2 - p5)^2 the photon virtualities. Removes the
+ *            quasi-real-photon peak; sigma falls as T grows.
+ * --theta-tag TH, --tag MODE
+ *            An electron is "tagged" (seen in a forward detector)
+ *            when its angle to the beam is at least TH. The paper
+ *            (PDF p.11 and the Table 2 caption, PDF p.22) uses
+ *            TH = 20 mrad and calls an electron or positron
+ *            "observable if it has at least a 20 mrad angle with
+ *            respect to the beam direction" (so >= TH, not <= TH).
+ *            MODE:
+ *              single  exactly one of e-, e+ tagged (default)
+ *              both    both tagged ("double tag")
+ *              any     at least one tagged (single + both)
+ *              eminus  e- tagged, e+ not looked at
+ *              eplus   e+ tagged, e- not looked at
+ *            Beware: the Table 2 caption says "at least one electron
+ *            is seen", which reads like "any". But at Ebeam = 50 GeV
+ *            with --muon-acc paper we get any = 93.4 pb and both =
+ *            5.83 pb, so "single" = any - both = 87.6 pb matches the
+ *            "single tag" row (87.7 +- 0.4 pb) and "any" does not.
+ *            The table's single and double tag rows are therefore
+ *            disjoint, and "single" is the default.
+ * --muon-acc paper
+ *            Both muons inside muon_seen() above, as the Table 1
+ *            caption says ("both muons are seen inside the standard
+ *            detector", PDF p.22).
+ */
+static int vetoed(void)
+{
+	if (cut_tmin > 0.0 &&
+	    (fabs(extra.t1) < cut_tmin || fabs(extra.t2) < cut_tmin))
+		return 1;
+	if (cut_theta > 0.0) {
+		int tm = beam_angle(variab.st3, variab.ct3) >= cut_theta;
+		int tp = beam_angle(variab.st5, variab.ct5) >= cut_theta;
+		int ok;
+
+		if (cut_tag == TAG_BOTH)
+			ok = tm && tp;
+		else if (cut_tag == TAG_SINGLE)
+			ok = tm != tp;
+		else if (cut_tag == TAG_ANY)
+			ok = tm || tp;
+		else if (cut_tag == TAG_EMINUS)
+			ok = tm;
+		else
+			ok = tp;
+		if (!ok)
+			return 1;
+	}
+	if (cut_muon &&
+	    (!muon_seen(variad.p6, variad.st6, variad.ct6) ||
+	     !muon_seen(variad.p7, variad.st7, variad.ct7)))
+		return 1;
+	return 0;
+}
+
+static int cuts_active(void)
+{
+	return cut_tmin > 0.0 || cut_theta > 0.0 || cut_muon;
+}
+
 static double feemm(double *x)
 {
 	double dj, me2;
@@ -191,6 +320,9 @@ static double feemm(double *x)
 
 	dj = gamgam(ebeam, me, me, me, me, mmu, mmu, 0.0, 2.0 * ebeam, x, 0, 1);
 	if (!(dj > 0.0) || !isfinite(dj))
+		return 0.0;
+	/* Cuts first: a vetoed point costs no matrix element. */
+	if (vetoed())
 		return 0.0;
 	reconstruct(&p1, &p2, &p3, &p5, &p6, &p7);
 	vsub(&q1, &p1, &p3);
@@ -255,6 +387,67 @@ static const char *be_name(int be)
 	return "stable";
 }
 
+/*
+ * Observable cross sections of twophoton.pdf, PDF p.22 (captions)
+ * and p.24 (Tables 1 and 2), for e+e- -> e+e- mu+mu- through the
+ * multiperipheral graphs only, in pb. Table 1: both muons in the
+ * standard detector (--muon-acc paper). Table 2: the same plus a
+ * 20 mrad electron tag. The paper has no row at Ebeam = 15 GeV.
+ */
+struct cut_ref {
+	double ebeam, theta;	/* GeV; tag angle in rad, 0 = no tag */
+	int tag;		/* TAG_* when theta > 0 */
+	double sigma_pb, sd_pb;
+	const char *where;
+};
+
+static const struct cut_ref cut_refs[] = {
+	{ 50.0, 0.0, TAG_SINGLE, 588.5, 1.6, "Table 1" },
+	{ 70.0, 0.0, TAG_SINGLE, 644.1, 1.9, "Table 1" },
+	{ 50.0, 0.020, TAG_SINGLE, 87.7, 0.4, "Table 2, single tag" },
+	{ 50.0, 0.020, TAG_BOTH, 5.8, 0.1, "Table 2, double tag" },
+};
+
+/*
+ * Gate for runs with cuts. Only the exact paper configurations
+ * (no --tmin, --muon-acc paper, default VEGAS budget) have a
+ * reference; everything else just reports sigma. Tolerance: the
+ * larger of 3 combined sd and 1%, as for the uncut gate.
+ */
+static int cut_gate(long ncalls, int itmax, double acc)
+{
+	const struct cut_ref *r = NULL;
+	double ref, rsd, tol;
+	size_t k;
+
+	for (k = 0; k < sizeof cut_refs / sizeof cut_refs[0]; k++) {
+		const struct cut_ref *c = &cut_refs[k];
+
+		if (c->ebeam == ebeam && c->theta == cut_theta &&
+		    (cut_theta == 0.0 || c->tag == cut_tag))
+			r = c;
+	}
+	if (r == NULL || !cut_muon || cut_tmin > 0.0 ||
+	    ncalls != NCALLS_REF || itmax != ITMAX_REF || acc != 1e-4) {
+		printf("# no reference gate (no paper value for these cuts "
+		       "and VEGAS settings)\n");
+		return 0;
+	}
+	ref = 1e-3 * r->sigma_pb;	/* pb -> nb */
+	rsd = 1e-3 * r->sd_pb;
+	tol = fmax(3.0 * sqrt(sd * sd + rsd * rsd), 0.01 * ref);
+	printf("# ref=%.4g +- %.2g nb (twophoton.pdf p.24, %s)  "
+	       "diff=%+.3g nb (%+.2f%%)  tol=%.3g nb\n",
+	       ref, rsd, r->where, avgi - ref, 100.0 * (avgi - ref) / ref,
+	       tol);
+	if (fabs(avgi - ref) > tol) {
+		fprintf(stderr, "FAIL: sigma disagrees with %.4g nb\n", ref);
+		return 1;
+	}
+	printf("PASS: eemm_vegas_cuts_%s\n", be_name(g_be));
+	return 0;
+}
+
 static void usage(FILE *out, const char *prog)
 {
 	fprintf(out,
@@ -268,6 +461,14 @@ static void usage(FILE *out, const char *prog)
 		"                (ieee and cdc: 400)\n"
 		"  --iters N     VEGAS iterations, default %d (ieee, cdc: 2)\n"
 		"  --acc X       VEGAS accuracy goal sd/sigma, default 1e-4\n"
+		"acceptance cuts (all off by default; twophoton.pdf p.10-11):\n"
+		"  --tmin T      veto unless |t1| >= T and |t2| >= T (GeV^2)\n"
+		"  --theta-tag TH  electron tag: angle to beam >= TH rad\n"
+		"                (paper: 0.020)\n"
+		"  --tag MODE    single (exactly one e tagged, default),\n"
+		"                both, any (at least one), eminus or eplus\n"
+		"  --muon-acc A  none (default) or paper: both muons in the\n"
+		"                paper's standard detector\n"
 		"  --help        show this text\n"
 		"BACKEND and EBEAM may also be given positionally, as in\n"
 		"  %s peripp 150\n"
@@ -288,6 +489,29 @@ static int parse_backend(const char *s)
 	if (strcmp(s, "cdc") == 0)
 		return BE_CDC;
 	return -1;
+}
+
+static int parse_tag(const char *s)
+{
+	if (strcmp(s, "single") == 0)
+		return TAG_SINGLE;
+	if (strcmp(s, "any") == 0)
+		return TAG_ANY;
+	if (strcmp(s, "both") == 0)
+		return TAG_BOTH;
+	if (strcmp(s, "eminus") == 0)
+		return TAG_EMINUS;
+	if (strcmp(s, "eplus") == 0)
+		return TAG_EPLUS;
+	return -1;
+}
+
+static const char *tag_name(int t)
+{
+	static const char *const names[] = { "single", "any", "both",
+					     "eminus", "eplus" };
+
+	return names[t];
 }
 
 static int parse_double(const char *s, double *v)
@@ -324,6 +548,10 @@ int main(int argc, char **argv)
 		{ "calls", required_argument, NULL, 'n' },
 		{ "iters", required_argument, NULL, 'i' },
 		{ "acc", required_argument, NULL, 'a' },
+		{ "tmin", required_argument, NULL, 't' },
+		{ "theta-tag", required_argument, NULL, 'T' },
+		{ "tag", required_argument, NULL, 'g' },
+		{ "muon-acc", required_argument, NULL, 'm' },
 		{ "help", no_argument, NULL, 'h' },
 		{ NULL, 0, NULL, 0 }
 	};
@@ -368,6 +596,31 @@ int main(int argc, char **argv)
 			if (!parse_double(optarg, &acc) || !(acc > 0.0))
 				return bad_value(argv[0], "--acc", optarg);
 			break;
+		case 't':
+			if (!parse_double(optarg, &cut_tmin) ||
+			    cut_tmin < 0.0)
+				return bad_value(argv[0], "--tmin", optarg);
+			break;
+		case 'T':
+			if (!parse_double(optarg, &cut_theta) ||
+			    cut_theta < 0.0 || cut_theta > 1.5707963267948966)
+				return bad_value(argv[0], "--theta-tag",
+						 optarg);
+			break;
+		case 'g':
+			cut_tag = parse_tag(optarg);
+			if (cut_tag < 0)
+				return bad_value(argv[0], "--tag", optarg);
+			break;
+		case 'm':
+			if (strcmp(optarg, "paper") == 0)
+				cut_muon = 1;
+			else if (strcmp(optarg, "none") == 0)
+				cut_muon = 0;
+			else
+				return bad_value(argv[0], "--muon-acc",
+						 optarg);
+			break;
 		case 'h':
 			usage(stdout, argv[0]);
 			return 0;
@@ -411,8 +664,16 @@ int main(int argc, char **argv)
 	eemminput.ebeam = ebeam;
 	eemminput.sq = 2.0 * ebeam;
 
-	printf("# eemm_vegas: Ebeam=%.3f GeV backend=%s no min-|t| cut\n",
-	       ebeam, be_name(g_be));
+	if (!cuts_active())
+		printf("# eemm_vegas: Ebeam=%.3f GeV backend=%s no min-|t| "
+		       "cut\n",
+		       ebeam, be_name(g_be));
+	else
+		printf("# eemm_vegas: Ebeam=%.3f GeV backend=%s cuts: "
+		       "tmin=%g GeV^2 theta-tag=%g rad (%s) muon-acc=%s\n",
+		       ebeam, be_name(g_be), cut_tmin, cut_theta,
+		       cut_theta > 0.0 ? tag_name(cut_tag) : "off",
+		       cut_muon ? "paper" : "none");
 	/*
 	 * ranf(seed) seeds the kinc2 generator that vegas() draws from
 	 * (ranf.c: it calls rcargo(seed) on first use when seed != 0).
@@ -435,6 +696,8 @@ int main(int argc, char **argv)
 		printf("PASS: eemm_vegas_%s\n", be_name(g_be));
 		return 0;
 	}
+	if (cuts_active())
+		return cut_gate(ncalls, itmax, acc);
 	if (ebeam != REF_EBEAM || ncalls != NCALLS_REF || itmax != ITMAX_REF ||
 	    acc != 1e-4) {
 		printf("# no reference gate (Ebeam, calls, iters or acc differ "
