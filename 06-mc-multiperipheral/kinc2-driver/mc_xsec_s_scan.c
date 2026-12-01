@@ -23,26 +23,27 @@
 	each accepted (kinematically allowed) point, and average -- this IS
 	exactly what eepi()'s VEGAS integrand computes per call (see
 	kinc2/eepi.c in the original archive), just without VEGAS's adaptive
-	importance sampling, so treat the result as an order-of-magnitude
-	Monte Carlo estimate, not a precision cross-section value.
+	grid. (Corrected 2026-11, see Result below: pickin() already
+	importance-samples, so this is not a crude estimate.)
 
 	Result (see ../notes/topic5-s-scaling-pi0.md): the raw sample average
 	of dj*pi0(0) itself grows roughly like s^1.2-1.5 (decreasing power as
-	s increases, consistent with an s*log(s)-type growth rather than a
-	hard power law) over the range sqrt(s) = 1..100 GeV. After dividing by
-	the flux factor 2s from eee.c, the growth softens further but does
-	NOT fully vanish at this sample size/precision -- i.e. even the full,
-	phase-space-integrated proxy cross section is NOT flat in s the way a
-	strict "decent 1/(t1 t2)" reading might suggest, at least not over an
-	unrestricted (uncut, full 4pi) t1,t2 acceptance. This is left as an
-	open numerical result rather than a fully closed derivation: real
-	experiments always impose a minimum |t1|,|t2| acceptance cut (the
-	electron/positron scattering angle cannot be exactly zero), which
-	directly excludes the growing near-real-photon corner that part1's
-	analytic s^2 growth (scripts/gram_s_scaling.py) lives in; deriving the
-	exact asymptotic power/log law for the fully-inclusive, uncut
-	integral is a genuine phase-space-integral calculation beyond what
-	this Monte Carlo probe resolves.
+	s increases) over the range sqrt(s) = 1..100 GeV. After dividing by
+	the flux factor 2s from eee.c the growth softens further but does not
+	vanish over an unrestricted (uncut, full 4pi) t1,t2 acceptance.
+
+	(Corrected 2026-11, see notes/topic5-s-scaling-pi0.md: the earlier
+	text here called this "an order-of-magnitude estimate without VEGAS's
+	adaptive importance sampling" and guessed "s*log(s)-type growth".
+	Both were wrong. pickin() already maps t1,t2 as dt/t (pickin.c:93,
+	142) and s2 as ds2/s2 (pickin.c:79), so this probe is importance
+	sampled and agrees with VEGAS to about 0.1%. The raw integral grows
+	like s*ln^3(s), so sigma ~ ln^3(s) after the 1/(2s) flux: slow
+	logarithmic growth, which is all the lecture's "decent" means. A
+	fixed 30 mrad electron-angle cut gives a flat raw/2s value of about
+	1300 from 30 GeV to 100 TeV (gate G5 of `make check-xsec-pi0`); a
+	fixed |t|min cut does not flatten it. The absolute pi0
+	normalisation, a factor 2, is still open.)
 
 	Depends on the vendored kinc2 sources in ../kinc2/ (see
 	../kinc2/README.md), exactly like scan_pi0_scaling.c and
