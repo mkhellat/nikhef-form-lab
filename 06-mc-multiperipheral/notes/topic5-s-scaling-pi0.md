@@ -371,15 +371,16 @@ $\ln(m_e^2x_i^2)$ up to the region's upper edge.
 
 - **$|t_1|,|t_2|<M^2$.** Each photon's log range is $A+2u_i$. So
   $V=\int_0^\Lambda du\,(A+2u)(A+2\Lambda-2u)=A^2\Lambda+2A\Lambda^2+
-  \tfrac23\Lambda^3$. This is checked symbolically by sympy, in the
-  scratch script `llvol.py` described under "Status of this evidence"
-  below.
+  \tfrac23\Lambda^3$. This is checked symbolically by sympy in
+  [`scripts/pi0_ww_law.py`](../scripts/pi0_ww_law.py) (section 1), which
+  asserts all three closed forms.
 - **Uncut.** Above $|t|=M^2$ the pointlike vertex keeps contributing, out
   to $|t|\sim s$. The volume of the extra polytope gives
   $V=A^2\Lambda+3A\Lambda^2+\tfrac53\Lambda^3$, which grows like
   $\ln^3s$. This closed form matches a direct numerical polytope
-  integration (`llvol.py`) to $10^{-5}$ for $\sqrt s=1$ to $10^4\,$GeV
-  (re-run 2026-11).
+  integration to $10^{-5}$ for $\sqrt s=1$ to $10^4\,$GeV. Section 3 of
+  `scripts/pi0_ww_law.py` repeats it on an independent midpoint grid
+  and finds agreement to $5\times10^{-7}$ at $\sqrt s=1,10,100,10^4\,$GeV.
 
 These are the formulas in the driver header (`xsec_pi0_vegas.c:64-65`).
 The method is the equivalent-photon/Weizsäcker-Williams picture. The
@@ -390,13 +391,16 @@ not in `__src__/_ref_/` and was not checked here.
 measured *before* the $1/(2s)$ flux, so `raw_avg` $\propto s\cdot\sigma$.
 Its local power is
 $p=1+d\ln\sigma/d\ln s=1+d\ln V/d\Lambda$. With $V\sim\Lambda^3$ this
-gives $p\to1+3/\Lambda$. The power drifts down toward 1 forever and never
-settles on a constant. That is the recorded "$s^{1.45}\to s^{1.2}$".
+gives $p\to1+3/\Lambda$ (section 2 of the script asserts
+$\Lambda(p-1)\to3$ for all three volumes). The power drifts down toward
+1 forever and never settles on a constant. That is the recorded
+"$s^{1.45}\to s^{1.2}$".
 
 #### Step 3: MC vs LL
 
-The rows come from `compare_ll.py`, run on VEGAS data (scratch, see
-below). The $\sqrt s=1,10,100,1000$ rows were re-confirmed with the merged
+The rows are reproduced by section 5 of `scripts/pi0_ww_law.py`, which
+embeds ten pinned uncut VEGAS values (cited to their driver runs). The
+$\sqrt s=1,10,100,1000$ rows were re-confirmed with the merged
 driver in 2026-11. $p$ is computed between consecutive rows. MC/LL uses
 the LL constant $\pi^2$ (raw/2s per unit $V$), which assumes the factor ½
 discussed below. Its *level* is therefore provisional. Its *trend* is not.
@@ -431,8 +435,9 @@ How to read it:
   (`xsec_pi0_vegas.c:66`). Removing the $t\to0$ corner removes the $A$
   terms, but the pointlike tail up to $|t|\sim s$ still widens like
   $\Lambda$. VEGAS with $t_0=0.01\,$GeV² gives MC/LL $=0.36\to0.85$ for
-  $\sqrt s=1\to10^5\,$GeV, again rising toward 1 (scratch data
-  `build/t001.txt`).
+  $\sqrt s=1\to10^5\,$GeV, again rising toward 1. The script checks the
+  closed form of this volume (section 1) but not this MC data: the
+  `build/t001.txt` scan is not in the repo.
 - **Fixed electron angle $\theta\ge\theta_{\min}$: flat.** Dimensional
   argument: at fixed angle, the smallest allowed $|t|$ is about
   $s\theta^2/4\cdot(1-x)$, and the largest is about $s$. So the
@@ -484,11 +489,14 @@ $t_1\sim10^{-11}$. That is not repeated here.
 #### Status of this evidence
 
 - **In the repo:** the driver and its `check-xsec-pi0` gates G2, G4, G5.
-- **Scratch only, not committed:** the LL volume derivation (`llvol.py`,
-  sympy + mpmath), the MC/LL table (`compare_ll.py`), the EPA comparison
-  (`epa.py`) and the VEGAS scan data (`build/*.txt`). These came from an
-  earlier analysis pass and were re-run 2026-11. If they are worth
-  keeping, they belong in `scripts/` (separate commit).
+- **Also in the repo:** [`scripts/pi0_ww_law.py`](../scripts/pi0_ww_law.py)
+  (about 4 s, ends with PASS). It has the sympy LL volumes (section 1),
+  the $p\to1+3/\Lambda$ check (2), the independent grid check (3), the
+  exact EPA comparison (4) and the MC/LL table (5). It replaces
+  the earlier out-of-repo scratch scripts behind these results.
+- **Not in the repo:** the VEGAS scan data files (`build/*.txt`). The
+  script embeds only pinned values from the uncut scan and the seven EPA
+  comparison energies, not the fixed-$t_0$ scan (`build/t001.txt`).
 
 #### Still open: absolute normalisation
 
@@ -500,7 +508,10 @@ Two things are still unresolved.
    equivalent-photon (EPA) integral, restricted to
    $|t_1|,|t_2|<M^2$, the region where the EPA with $Q^2_{\max}=M^2$ is
    the right comparison. The ratio kinc2/EPA is 0.475, 0.491, 0.495 and
-   0.497 at $\sqrt s=1,10,100,1000\,$GeV (`epa.py`, re-run 2026-11). That
+   0.497 at $\sqrt s=1,10,100,1000\,$GeV (section 4 of
+   `scripts/pi0_ww_law.py`, which uses seven pinned VEGAS values from 1
+   to 1000 GeV and asserts only that the ratio lies in $[0.47,0.50]$ and
+   rises monotonically). That
    is consistent with exactly ½ asymptotically, approached as
    $O(1/\Lambda)$. It is not shown to be exactly ½ at finite $s$. Where
    the factor 2 belongs is unresolved. It could be `eee.c`'s
@@ -552,8 +563,6 @@ Two things are still unresolved.
   (the MC/LL ratio is 0.61 at 3 GeV and 0.83 at 1 TeV) and the value of
   the angle-cut plateau (the naive LL estimate of about 1950 vs the
   measured 1300). Neither has been derived.
-- **Still open (2026-11):** the LL scripts (`llvol.py`, `compare_ll.py`,
-  `epa.py`) exist only as scratch files. Committing them under
-  `scripts/` would make the closed-form volumes and the EPA ratio
-  reproducible from the repo, as the driver already makes the scaling
-  reproducible.
+- **Closed (2026-12):** the LL volumes, the MC/LL table and the EPA ratio
+  are now reproducible from the repo with `scripts/pi0_ww_law.py`. Still
+  not reproducible from the repo: the fixed-$t_0$ VEGAS scan data.
