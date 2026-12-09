@@ -1,39 +1,47 @@
-# Multi-platform CMake build + CTest for Topic 6 C gates.
-# Requires a real CMake project under 06-mc-multiperipheral/ (not empty CI).
+# Weekly full check of 06-mc-multiperipheral: does everything still build
+# and pass?  Issue #50.
+#
+# Why weekly, not per push/PR: the owner bypasses CI waits on PRs, and the
+# macOS leg was often cancelled before any runner picked it up, which held
+# up merges for reasons unrelated to the change.  Instead this workflow runs
+# every Monday (and by hand), and when anything fails it opens or updates a
+# GitHub issue labelled `ci-weekly`, assigned to the owner, so a regression
+# that slipped onto main gets reported where it will be seen.
+#
+# Jobs:
+#   build-and-test   CMake + CTest gates on ubuntu, macOS and Windows.
+#   makefile-checks  `make check*` targets that CTest does not cover
+#                    (eemm cut gates, CDC-60 oracle, VEGAS toy, ...); ubuntu.
+#   python-scripts   sympy/numpy verification scripts under scripts/; ubuntu.
+#   report           Always runs last; opens/comments/closes the issue.
+#
+# Note: GitHub disables scheduled workflows in a public repo after 60 days
+# without repository activity.  If the weekly issue stops appearing after a
+# quiet period, re-enable the workflow on the Actions tab.
 
 name: cmake-multiplatform
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "06-mc-multiperipheral/CMakeLists.txt"
-      - "06-mc-multiperipheral/numeric/**"
-      - "06-mc-multiperipheral/kinc2/**"
-      - "06-mc-multiperipheral/kinc2-driver/**"
-      - "06-mc-multiperipheral/cdc_fp/**"
-      - "06-mc-multiperipheral/me/**"
-      - "06-mc-multiperipheral/eemm/**"
-      - "06-mc-multiperipheral/vegas/**"
-      - ".github/workflows/cmake-multiplatform.yml"
-  pull_request:
-    branches: [main]
-    paths:
-      - "06-mc-multiperipheral/CMakeLists.txt"
-      - "06-mc-multiperipheral/numeric/**"
-      - "06-mc-multiperipheral/kinc2/**"
-      - "06-mc-multiperipheral/kinc2-driver/**"
-      - "06-mc-multiperipheral/cdc_fp/**"
-      - "06-mc-multiperipheral/me/**"
-      - "06-mc-multiperipheral/eemm/**"
-      - "06-mc-multiperipheral/vegas/**"
-      - ".github/workflows/cmake-multiplatform.yml"
+  schedule:
+    - cron: "0 6 * * 1"   # Monday 06:00 UTC
   workflow_dispatch:
+    inputs:
+      force_fail:
+        description: "Fail one cheap step on purpose, to test the issue-opening path"
+        type: boolean
+        default: false
+
+# Minimal by default; only the report job gets more.
+permissions:
+  contents: read
 
 jobs:
   build-and-test:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    # Locally the whole configure+build+ctest takes about a minute; the
+    # Windows (MSVC) leg is the slowest.  30 min leaves ample headroom.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -60,3 +68,294 @@ jobs:
       - name: Test
         working-directory: 06-mc-multiperipheral
         run: ctest --test-dir build -C Release --output-on-failure
+
+  # Makefile gates.  The Makefiles assume a Unix toolchain (cc, make, sed,
+  # awk), so this runs on ubuntu only.  Local runtimes (Linux, gcc) are in
+  # the comment above each step.  Every check step runs even if an earlier one
+  # failed (`!cancelled()`), so one report shows every broken gate.
+  #
+  # Left out on purpose:
+  #   form/ `make check`     needs FORM, which ubuntu-latest does not ship;
+  #                          installing it is not set up here.
+  #   report/ `make`         needs pdflatex/TeX Live (large install); it
+  #                          builds the PDF, it is not a test.
+  #   numeric/ `make run`, `make mc`
+  #                          digit-loss scans for the report figures; they
+  #                          print tables but have no PASS/FAIL verdict.
+  #   cdc_fp/ DtCyber run    `run_nos_job.js` drives the CDC emulator, which
+  #                          is not available on a runner.  `make check`
+  #                          still compares against the committed
+  #                          validation/cyber_results.txt.
+  makefile-checks:
+    name: makefile-checks
+    runs-on: ubuntu-latest
+    # Locally all steps together take about 95 s.
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: 06-mc-multiperipheral
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Also covered by CTest, but this exercises the Makefile path.  ~10 s.
+      - name: eemm make check
+        run: make -C eemm check
+
+      # twophoton.pdf p.24 Tables 1/2 cut gates + tmin/tag self-consistency;
+      # not in CTest.  ~18 s.
+      - name: eemm make check-cuts
+        if: ${{ !cancelled() }}
+        run: make -C eemm check-cuts
+
+      # gamgam/peripp, digit-loss and CDC-60 gates via the Makefile.  ~46 s.
+      - name: kinc2-driver make check
+        if: ${{ !cancelled() }}
+        run: make -C kinc2-driver check
+
+      # pi0 2->3 VEGAS gate via the Makefile (CTest runs the same binary
+      # built by CMake).  ~17 s.
+      - name: kinc2-driver make check-xsec-pi0
+        if: ${{ !cancelled() }}
+        run: make -C kinc2-driver check-xsec-pi0
+
+      # CDC-60 soft-float: unit test, host oracle, FTN generator, committed
+      # DtCyber results.  Python parts use the standard library only.  ~1 s.
+      - name: cdc_fp make check
+        if: ${{ !cancelled() }}
+        run: make -C cdc_fp check
+
+      # CDC-naive |M|^2 adapter vs IEEE.  ~2 s.
+      - name: me make check
+        if: ${{ !cancelled() }}
+        run: make -C me check
+
+      # Thin VEGAS on toy integrands.  ~1 s.
+      - name: vegas make check
+        if: ${{ !cancelled() }}
+        run: make -C vegas check
+
+      # (3.5) + sum M_ij references and M_ij digit loss.  ~1 s.
+      - name: numeric make check mij
+        if: ${{ !cancelled() }}
+        run: make -C numeric check mij
+
+  # Python verification scripts.  Each one exits non-zero on failure
+  # (assert, sys.exit or SystemExit) except mumu_gauge_check.py, whose
+  # verdict is a printed line, so that one is grepped.
+  python-scripts:
+    name: python-scripts
+    runs-on: ubuntu-latest
+    # Locally all steps together take about 60 s.
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: 06-mc-multiperipheral/scripts
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      # Unpinned on purpose: this is a weekly "does it still work for a
+      # fresh checkout" check, so it should see the current releases a new
+      # contributor would get.  A failure here may therefore come from an
+      # upstream release, not from main; `pip freeze` below records the
+      # exact versions for diagnosis.  (Last verified locally with sympy
+      # 1.14.0, mpmath 1.4.1, numpy 2.5.5, Python 3.14.)
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install sympy mpmath numpy
+          python -m pip freeze
+
+      # Leading-log law and EPA cross-check for the pi0 cross section.  ~4 s.
+      - name: pi0_ww_law.py
+        run: python3 pi0_ww_law.py
+
+      # Ward identity on the amplitude: exits 0 either way, so check the
+      # verdict line.  ~1 s.
+      - name: mumu_gauge_check.py
+        if: ${{ !cancelled() }}
+        run: |
+          python3 mumu_gauge_check.py | tee "$RUNNER_TEMP/gauge.log"
+          grep -F "ALL TERMS CANCEL -- gauge invariance" "$RUNNER_TEMP/gauge.log"
+
+      - name: mumu_gauge_check_squared.py
+        if: ${{ !cancelled() }}
+        run: python3 mumu_gauge_check_squared.py
+
+      # Naive poly == paper (3.5), 100 samples.  ~27 s.
+      - name: mumu_stable_35_check.py
+        if: ${{ !cancelled() }}
+        run: python3 mumu_stable_35_check.py
+
+      # (3.11) sum M_ij / B^2 == W_i (x) W_j (naive), 30 samples.  ~22 s.
+      - name: mumu_mij_check.py
+        if: ${{ !cancelled() }}
+        run: python3 mumu_mij_check.py
+
+      # Topic 5/6 structural checks (asserts).  < 1 s each.
+      - name: Topic 5/6 structural checks
+        if: ${{ !cancelled() }}
+        run: |
+          python3 gram_minors_pi0.py
+          python3 gram_s_scaling.py
+          python3 landau_singularity_box.py
+          python3 loop_momentum_routing.py
+          python3 muon_pair_denominator_check.py
+          python3 propagator_achievability_check.py
+          python3 topology_count_vs_propagator_count.py
+
+      # Regenerate the committed outputs and require them unchanged, so the
+      # trace dump and the C header cannot drift from mumu_trace_lib.py.
+      # ~2 s.
+      - name: Generated files match the committed ones
+        if: ${{ !cancelled() }}
+        run: |
+          python3 mumu_naive_trace.py
+          python3 emit_naive_poly_c.py
+          git diff --exit-code -- generated/mumu_naive_Tij.txt ../numeric/eval_naive_poly.h
+
+      # Manual test of the report job: run the workflow by hand with
+      # force_fail ticked and an issue should appear.
+      - name: Forced failure (workflow_dispatch input)
+        if: ${{ inputs.force_fail }}
+        run: |
+          echo "force_fail=true: failing on purpose to test the report job."
+          exit 1
+
+  # Opens an issue (or comments on the open one) when any job above did not
+  # succeed; closes the open issue once a later run passes.
+  report:
+    name: report
+    needs: [build-and-test, makefile-checks, python-scripts]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write   # create label, open/comment/close issues
+      actions: read   # list this run's jobs and steps
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      NEEDS_JSON: ${{ toJSON(needs) }}
+      ASSIGNEE: mkhellat
+      LABEL: ci-weekly
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Open, update or close the ci-weekly issue
+        run: |
+          run_date=$(date -u '+%Y-%m-%d %H:%M UTC')
+
+          # Overall verdict from the needs context: every result "success".
+          bad=$(jq -r '[to_entries[] | select(.value.result != "success")]
+                       | length' <<<"$NEEDS_JSON")
+
+          # Per-job detail from the API.  A job cancelled with zero steps
+          # never got a runner (the macOS leg has done this repeatedly):
+          # that is infrastructure, not a test failure.
+          gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/jobs" \
+            --jq '.jobs[]' | jq -s '
+              map(select(.name != "report"))
+              | map({
+                  name,
+                  conclusion: (.conclusion // .status),
+                  nsteps: ((.steps // []) | length),
+                  failed: ([(.steps // [])[]
+                            | select(.conclusion == "failure") | .name]
+                           | join(", "))
+                })
+              | map(. + {verdict: (
+                  if .conclusion == "success" then "passed"
+                  elif .conclusion == "cancelled" and .nsteps == 0
+                    then "runner never started (infrastructure)"
+                  elif .conclusion == "failure" then "failed"
+                  elif .conclusion == "cancelled"
+                    then "cancelled after start (timeout or manual)"
+                  else .conclusion end)})' > jobs.json
+
+          n_fail=$(jq '[.[] | select(.verdict == "failed")] | length' jobs.json)
+          n_infra=$(jq '[.[] | select(.nsteps == 0 and .conclusion == "cancelled")] | length' jobs.json)
+          infra_names=$(jq -r '[.[] | select(.nsteps == 0 and .conclusion == "cancelled") | .name] | join(", ")' jobs.json)
+
+          table=$(jq -r '
+            "| Job | Result | Failed steps |",
+            "|---|---|---|",
+            (.[] | "| \(.name) | \(.verdict) | \(if .failed == "" then "-" else .failed end) |")' jobs.json)
+
+          # Create the label first so the lookup below never queries a
+          # label that does not exist yet (first-ever failure).
+          gh label create "$LABEL" --color B60205 \
+            --description "Weekly CI check failure (issue #50)" || true
+
+          existing=$(gh issue list --label "$LABEL" --state open \
+                       --json number --jq '.[0].number // empty')
+
+          if [ "$bad" -eq 0 ]; then
+            echo "All jobs succeeded."
+            if [ -n "$existing" ]; then
+              gh issue close "$existing" \
+                --comment "Weekly CI passed on $run_date: $RUN_URL"
+            fi
+            exit 0
+          fi
+
+          # Problem: one plain sentence.
+          problem="The weekly CI run on $run_date did not pass"
+          if [ "$n_fail" -gt 0 ] && [ "$n_infra" -gt 0 ]; then
+            problem="$problem: $n_fail job(s) failed and $n_infra never got a runner."
+          elif [ "$n_fail" -gt 0 ]; then
+            problem="$problem: $n_fail job(s) failed."
+          elif [ "$n_infra" -gt 0 ]; then
+            problem="$problem: $n_infra job(s) never got a runner."
+          else
+            problem="$problem: a job was cancelled or skipped."
+          fi
+
+          implications=""
+          if [ "$n_fail" -gt 0 ]; then
+            implications="- A regression may be on main (or, for python-scripts, in an upstream package release); see the failed steps in the run log."
+          fi
+          if [ "$n_infra" -gt 0 ]; then
+            implications="$implications${implications:+$'\n'}- Infrastructure only for $infra_names: no test ran there, so this says nothing about the code on that platform."
+          fi
+          if [ -z "$implications" ]; then
+            implications="- Some checks did not run to completion; re-run the workflow to get a verdict."
+          fi
+
+          {
+            echo "## Problem"
+            echo
+            echo "$problem"
+            echo
+            echo "## Clarification"
+            echo
+            echo "Run: $RUN_URL"
+            echo
+            echo "$table"
+            echo
+            echo "## Implications"
+            echo
+            echo "$implications"
+          } > body.md
+          cat body.md
+
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --title "Weekly CI failed ($run_date)" \
+              --label "$LABEL" --assignee "$ASSIGNEE" --body-file body.md
+          fi
