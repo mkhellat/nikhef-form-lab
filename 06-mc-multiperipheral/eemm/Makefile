@@ -6,6 +6,9 @@
 #                         PASS: eemm_vegas_cuts_stable  x4, gated on
 #                         twophoton.pdf p.24 Tables 1 and 2
 #                         PASS: tmin-identity, tmin-monotone, tag-symmetry
+#   make check-scan     → archive run ee.tex:63 (2 PASS) and a
+#                         sqrt(s) = 10 GeV .. 10 TeV scan against the
+#                         leading-log sigma_LL (3 PASS), about 25 s
 #   ./eemm_vegas peripp 150
 #   ./eemm_vegas ieee
 #   ./eemm_vegas cdc
@@ -30,7 +33,7 @@ KINC2_SRC = \
 	$(KINC2)/gamgam.c \
 	$(KINC2)/peripp.c
 
-.PHONY: check check-cuts clean
+.PHONY: check check-cuts check-scan clean
 
 check: eemm_vegas
 	./eemm_vegas
@@ -66,6 +69,52 @@ check-cuts: eemm_vegas
 			s[1], e[1], s[2], e[2], d / c; \
 		if (NR != 2 || d > 3 * c || -d > 3 * c) exit 1; \
 		print "PASS: tag-symmetry" }'
+
+# Energy scan (about 25 s). sqrt(s) in GeV, half a decade apart.
+# Default VEGAS budget and stream, so every number is reproducible.
+SCAN = 10 30 100 300 1000 3000 10000
+PMAX = 0.4
+
+check-scan: eemm_vegas
+	@# ee.tex:63 archive run, same budget and stream: within 2e-4.
+	./eemm_vegas --backend peripp --ebeam 150 --calls 33000 --iters 8
+	./eemm_vegas --ebeam 150 --calls 33000 --iters 8
+	@# Each scan run prints "# ll sqrts= sigma= sd= sigma_LL=".
+	@# p = dln(sigma)/dln(s) between neighbours; its sd is dp.
+	@# Every step must be significant: more than 3 combined sd.
+	@for r in $(SCAN); do \
+		./eemm_vegas --sqrts $$r --ll || echo "bad $$r"; \
+	done | awk -v npt=$(words $(SCAN)) -v pmax=$(PMAX) ' \
+	function val(f) { sub(/.*=/, "", f); return f + 0 } \
+	/^bad/ { print "FAIL: eemm_vegas at sqrt(s) = " $$2; bad = 1 } \
+	/^# ll / { n++; r[n] = val($$3); s[n] = val($$4); \
+		e[n] = val($$5); l[n] = val($$6) } \
+	END { print "# sqrt(s)/GeV  sigma +- sd [nb]  sigma_LL [nb]" \
+		"  sigma/LL      p   p_LL"; \
+	for (i = 1; i <= n; i++) { \
+		q[i] = s[i] / l[i]; w[i] = e[i] / s[i]; \
+		if (i > 1) { d = log(r[i] ^ 2 / r[i - 1] ^ 2); \
+			c = sqrt(w[i] ^ 2 + w[i - 1] ^ 2); \
+			p[i] = log(s[i] / s[i - 1]) / d; dp[i] = c / d; \
+			pl = sprintf("%6.4f %6.4f", p[i], \
+				log(l[i] / l[i - 1]) / d); \
+			if (!(log(s[i] / s[i - 1]) > 3 * c)) up = 1; \
+			if (!(p[i] > 0 && p[i] < pmax)) lg = 1; \
+			if (!(q[i] - q[i - 1] > 3 * c * q[i])) rt = 1; \
+		} else pl = "     -      -"; \
+		if (i > 2 && !(p[i - 1] - p[i] > \
+			       3 * sqrt(dp[i] ^ 2 + dp[i - 1] ^ 2))) lg = 1; \
+		if (!(q[i] > 0 && q[i] < 1)) rt = 1; \
+		printf "# %8g  %11.6g +- %-7.3g  %9.6g  %7.4f  %s\n", \
+			r[i], s[i], e[i], l[i], q[i], pl } \
+	if (bad || n != npt) exit 1; \
+	if (up) print "FAIL: scan-sigma-rises"; \
+	else print "PASS: scan-sigma-rises"; \
+	if (lg) print "FAIL: scan-log-growth"; \
+	else print "PASS: scan-log-growth"; \
+	if (rt) print "FAIL: scan-ratio-to-LL"; \
+	else print "PASS: scan-ratio-to-LL"; \
+	exit (up || lg || rt) }'
 
 eemm_vegas: eemm_vegas.c $(VEGAS)/vegas.c $(CDC)/cdc_fp.c \
 		$(ME)/eval_naive_cdc.c $(ME)/dressed_naive_cdc.c $(KINC2_SRC)
