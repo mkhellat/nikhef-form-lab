@@ -53,8 +53,10 @@
  * 119.555 +- 0.019 nb. At Ebeam = 15 GeV the stable and peripp
  * backends must agree with it within max(3 sd, 1%). We land about
  * 0.1% high, several quoted sd; see README.md. Cross-check:
- * "-DNCALLS_REF=33000 -DITMAX_REF=8" and "./eemm_vegas peripp 150"
- * repeat the archive run of ee.tex:63 (299822.63 +- 284 pb).
+ * "./eemm_vegas peripp 150 --calls 33000 --iters 8" repeats the
+ * archive run of ee.tex:63 (299822.63 +- 284 pb) and is gated by
+ * archive_gate(). "make check-scan" runs it and an energy scan
+ * against the leading-log sigma_LL (--ll, sigma_ll()).
  *
  *   make -C 06-mc-multiperipheral/eemm check
  *   ./eemm_vegas [options] [stable|peripp|ieee|cdc] [Ebeam]
@@ -108,6 +110,19 @@ enum { BE_STABLE = 0, BE_IEEE = 1, BE_CDC = 2, BE_PERIPP = 3 };
 #define REF_EBEAM 15.0
 #define REF_SIGMA_NB 119.555
 #define REF_SD_NB 0.019
+
+/*
+ * Archive run of the course's own driver (kinc2.tar.gz: twopho.c,
+ * output kept in ee.tex:63): Ebeam = 150 GeV, peripp, vegas() with
+ * acc 1e-4, 33000 calls x 8 iterations, default ranf stream,
+ * sigma = 299822.63 +- 284.36025 pb. See archive_gate() below.
+ */
+#define ARC_EBEAM 150.0
+#define ARC_SIGMA_NB 299.82263
+#define ARC_SD_NB 0.28436025
+#define ARC_NCALLS 33000
+#define ARC_ITMAX 8
+#define ARC_RELTOL 2e-4
 
 /*
  * VEGAS budget for stable/peripp: about 2 s and sd ~ 0.02% at 15 GeV.
@@ -448,6 +463,85 @@ static int cut_gate(long ncalls, int itmax, double acc)
 	return 0;
 }
 
+/*
+ * Gate for the archive run of ee.tex:63 (see ARC_* above). With the
+ * same budget and the default stream, our vegas() draws the same
+ * random numbers as the archive: sd (0.284 nb) and chi2 (0.832)
+ * come out equal to the printed digits. So sigma must match much
+ * better than its own sd (0.095%). Two constants differ, both known:
+ *   (ħc)^2  ours 0.389379e6 nb GeV^2, archive 19732^2 = 0.389352e6
+ *           (twopho.c:17): +7.0e-5;
+ *   m_mu    ours 0.105658, archive 0.105659 (twopho.c:15); sigma
+ *           goes roughly like 1/m_mu^2: +2.0e-5 (from sigma_ll()).
+ * Expected shift +9.0e-5; we allow ARC_RELTOL = 2e-4, twice that,
+ * and still 5 times tighter than the run's own sd.
+ */
+static int archive_gate(void)
+{
+	double rel = avgi / ARC_SIGMA_NB - 1.0;
+
+	printf("# ref=%.8g +- %.3g nb (kinc2 ee.tex:63)  diff=%+.3g nb "
+	       "(%+.2e, expect +9.0e-5)  tol=%.0e\n",
+	       ARC_SIGMA_NB, ARC_SD_NB, avgi - ARC_SIGMA_NB, rel,
+	       ARC_RELTOL);
+	if (fabs(rel) > ARC_RELTOL) {
+		fprintf(stderr, "FAIL: sigma disagrees with archive %.8g nb\n",
+			ARC_SIGMA_NB);
+		return 1;
+	}
+	printf("PASS: eemm_vegas_archive_%s\n", be_name(g_be));
+	return 0;
+}
+
+/*
+ * Leading-log (LL) total cross section in nb, for --ll.
+ *
+ * Equivalent-photon picture: each beam electron radiates a photon
+ * with energy fraction x and virtuality q^2 with density
+ *   dn = (alpha/pi) (dx/x) (dq^2/q^2),
+ * from q^2_min = m_e^2 x^2 up to about m_mu^2 (above that the
+ * gamma gamma -> mu mu cross section is cut off). So each photon
+ * brings a log ln(m_mu^2/(m_e^2 x^2)) = A + 2u, with
+ *   A = ln(m_mu^2/m_e^2),  u = ln(1/x).
+ * The two photons make a pair of mass W^2 = x1 x2 s near threshold,
+ * so u1 + u2 = l = ln(s/m_mu^2), and the W^2 integral gives
+ *   I = integral dW^2/W^2 sigma_gg(W^2) = 14 pi alpha^2 / (9 m_mu^2)
+ * (Breit-Wheeler; checked numerically). Then
+ *   sigma_LL = (alpha/pi)^2 I integral_0^l du (A + 2u)(A + 2l - 2u)
+ *            = 14 alpha^4/(9 pi m_mu^2) (A^2 l + 2 A l^2 + 2/3 l^3).
+ * Source: the same steps for nuclei are eqs. 12-18 of Hencken,
+ * Kuraev, Serbo, arXiv:hep-ph/0606069 (I is their eq. 15); there the
+ * photon log is 2u alone (A = 0), which gives Landau and Lifshitz's
+ * 28/(27 pi) alpha^4/m^2 l^3. Here A != 0 because the beam (e) and
+ * the pair (mu) masses differ.
+ *
+ * Open point: the often-quoted form
+ *   28 alpha^4/(27 pi m_mu^2) ln^2(s/m_e^2) ln(s/m_mu^2)
+ * agrees with this one when m_e = m_mu (A = 0); otherwise ours is
+ * larger by (14/27 A^2 l + 28/27 A l^2) alpha^4/(pi m_mu^2), terms
+ * that are themselves leading-log. No source fixing the A terms
+ * was found, so treat them as unverified. The check-scan gates do
+ * not depend on the choice: sigma divided by either form rises
+ * monotonically.
+ *
+ * Only the leading logs are kept, so
+ * sigma_LL is too big at finite s; sigma/sigma_LL creeps up to 1
+ * like 1 - O(1/l). Topic 5 does the same for pi0 production
+ * (notes/topic5-s-scaling-pi0.md, scripts/pi0_ww_law.py).
+ */
+static double sigma_ll(double s)
+{
+	const double pi = 3.14159265358979323846;
+	const double alpha = 1.0 / 137.036;
+	double a4 = alpha * alpha * alpha * alpha;
+	double A = log(mmu * mmu / (me * me));
+	double l = log(s / (mmu * mmu));
+	double c = 14.0 * a4 / (9.0 * pi * mmu * mmu);
+
+	return HBARC2_NB * c * (A * A * l + 2.0 * A * l * l +
+				2.0 / 3.0 * l * l * l);
+}
+
 static void usage(FILE *out, const char *prog)
 {
 	fprintf(out,
@@ -469,6 +563,8 @@ static void usage(FILE *out, const char *prog)
 		"                both, any (at least one), eminus or eplus\n"
 		"  --muon-acc A  none (default) or paper: both muons in the\n"
 		"                paper's standard detector\n"
+		"  --ll          also print the leading-log sigma_LL\n"
+		"                (uncut runs only; used by make check-scan)\n"
 		"  --help        show this text\n"
 		"BACKEND and EBEAM may also be given positionally, as in\n"
 		"  %s peripp 150\n"
@@ -552,12 +648,13 @@ int main(int argc, char **argv)
 		{ "theta-tag", required_argument, NULL, 'T' },
 		{ "tag", required_argument, NULL, 'g' },
 		{ "muon-acc", required_argument, NULL, 'm' },
+		{ "ll", no_argument, NULL, 'L' },
 		{ "help", no_argument, NULL, 'h' },
 		{ NULL, 0, NULL, 0 }
 	};
 	long ncalls = NCALLS_REF, seed = 0, v;
 	int itmax = ITMAX_REF;
-	int calls_set = 0, iters_set = 0, c;
+	int calls_set = 0, iters_set = 0, want_ll = 0, c;
 	double st, ie, cd, tol, acc = 1e-4, x;
 
 	while ((c = getopt_long(argc, argv, "", longopts, NULL)) != -1) {
@@ -621,6 +718,9 @@ int main(int argc, char **argv)
 				return bad_value(argv[0], "--muon-acc",
 						 optarg);
 			break;
+		case 'L':
+			want_ll = 1;
+			break;
 		case 'h':
 			usage(stdout, argv[0]);
 			return 0;
@@ -648,6 +748,11 @@ int main(int argc, char **argv)
 	if (!(ebeam > 2.0 * mmu)) {
 		fprintf(stderr, "%s: Ebeam must exceed 2 m_mu = %g GeV\n",
 			argv[0], 2.0 * mmu);
+		return 2;
+	}
+	if (want_ll && cuts_active()) {
+		fprintf(stderr, "%s: --ll needs the uncut cross section\n",
+			argv[0]);
 		return 2;
 	}
 
@@ -687,6 +792,10 @@ int main(int argc, char **argv)
 	vegas(feemm, acc, 7, ncalls, itmax, 0);
 	printf("# sigma=%.8g nb  sd=%.3g nb  chi2=%.3g  n_acc=%ld\n", avgi, sd,
 	       chi2a, n_acc);
+	/* One line for make check-scan: sqrt(s), sigma, sd, sigma_LL. */
+	if (want_ll)
+		printf("# ll sqrts=%.8g sigma=%.8g sd=%.3g sigma_LL=%.8g nb\n",
+		       2.0 * ebeam, avgi, sd, sigma_ll(4.0 * ebeam * ebeam));
 
 	if (!isfinite(avgi) || !(avgi > 0.0) || !isfinite(sd) || n_acc < 50) {
 		fprintf(stderr, "FAIL: sigma not finite and positive\n");
@@ -698,6 +807,9 @@ int main(int argc, char **argv)
 	}
 	if (cuts_active())
 		return cut_gate(ncalls, itmax, acc);
+	if (ebeam == ARC_EBEAM && ncalls == ARC_NCALLS && itmax == ARC_ITMAX &&
+	    acc == 1e-4 && seed == 0)
+		return archive_gate();
 	if (ebeam != REF_EBEAM || ncalls != NCALLS_REF || itmax != ITMAX_REF ||
 	    acc != 1e-4) {
 		printf("# no reference gate (Ebeam, calls, iters or acc differ "
