@@ -110,6 +110,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: make -C eemm check-cuts
 
+      # Archive gate at Ebeam 150 and the sqrt(s) scan vs sigma_LL.  ~18 s.
+      - name: eemm make check-scan
+        if: ${{ !cancelled() }}
+        run: make -C eemm check-scan
+
       # gamgam/peripp, digit-loss and CDC-60 gates via the Makefile.  ~46 s.
       - name: kinc2-driver make check
         if: ${{ !cancelled() }}
