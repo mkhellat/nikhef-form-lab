@@ -48,7 +48,8 @@ make -C 06-mc-multiperipheral/eemm check
 
 The positional form (`BACKEND [EBEAM]`) still works and overrides
 `--backend` and `--ebeam`. Other options: `--calls N`, `--iters N`,
-`--acc X`, and `--ll` (also print the leading-log σ, see "Energy scan").
+`--acc X`, `--ll` (also print the leading-log σ, see "Energy scan"),
+and `--hist FILE` (write histograms, `-` for stdout; see "Histograms").
 `--seed N` (1 to 2147483562; 0 is rejected) seeds the
 `kinc2` `ranf` once before `vegas`, so the stream is reproducible.
 Without `--seed` the fixed default stream is used and the `make check`
@@ -118,9 +119,9 @@ says "at least one", but at `Ebeam` 50 we get `any` = 93.4 pb and
 87.7 pb, while `any` is 13 sd off. The paper's rows are disjoint.
 
 CTest runs only the uncut `eemm_vegas` gates. The Makefile targets
-`check-cuts` and `check-scan` are not in CTest; since PR #51 the weekly
+`check-cuts`, `check-scan` and `check-hist` are not in CTest; the weekly
 CI (`.github/workflows/cmake-multiplatform.yml`, job `makefile-checks`)
-runs `make check`, `make check-cuts` and `make check-scan`.
+runs `make check`, `check-cuts`, `check-scan` and `check-hist`.
 
 ## Energy scan
 
@@ -191,3 +192,68 @@ leading-log themselves. No source fixing the A-dependent terms was
 found, so treat them as unverified. The three gates do not depend on
 the choice: σ divided by either form rises monotonically. Read σ/σ_LL
 as a trend, not as a number.
+
+## Histograms
+
+`./eemm_vegas --hist FILE` (or `--hist -` for stdout) also fills
+histograms through the `vegas` per-point hooks (`vegas/vegas.h`).
+Without `--hist` no hook is installed and every number above is
+unchanged. A run with histograms takes about 4 s instead of 2.5 s.
+
+The set follows the course archive (`kinc2/boundaries.c`). Particle
+numbers are kinc2's: 1, 2 the beam e⁻ (+z) and e⁺ (−z); 3 the outgoing
+e⁻; 5 the outgoing e⁺; 4 the μ⁻μ⁺ pair (mass W); 6 the μ⁻; 7 the μ⁺.
+t1 = (p1 − p3)², t2 = (p2 − p5)².
+
+| name | quantity | bins |
+|---|---|---|
+| x0 … x6 | the VEGAS variables (archive instance 1) | 40 on [0, 1] |
+| lt1, lt2 | log10(−t1), log10(−t2), GeV² | 30 on [−20, 10] |
+| lpt3, lpt4, lpt5 | log10 pT of particles 3, 4, 5 (inst. 2) | 30 on [−10, 5] |
+| lpt6, lpt7 | log10 pT of the muons, GeV | 30 on [−10, 5] |
+| lmmm | log10 W, GeV | 25 on [−0.7, 1.8] |
+| cmu | \|cos θ\| of the μ⁻ | 20 on [0, 1] |
+
+Each block in the file has the columns `xlo xhi sigma_bin err
+dsigma/dx err` (nb). Blocks are separated by two blank lines, so
+gnuplot's `index N` selects one. Under- and overflow are reported in
+the block header.
+
+**Normalisation.** Each point adds f·wgt/calls to the bin of its
+observable, so one iteration's bins sum to that iteration's estimate.
+Iterations are combined with the same weight VEGAS uses for σ,
+w = ti²/σᵢ², so every histogram sums to the printed σ (to about
+1e-14). Taking iterations with equal weight would be wrong: early
+iterations come from a poorly adapted grid.
+
+**Errors.** Per bin, the variance is computed per VEGAS hypercube with
+VEGAS's own formula restricted to that bin, and combined over
+iterations with w². For the whole integrand this reproduces VEGAS's sd
+exactly. It treats w as fixed, so it is somewhat optimistic in bins
+dominated by a few large weights and in short runs with hard cuts
+(symmetry tests there gave χ²/ndf up to about 2).
+
+**What the shapes show.** log10(−t1) has the multiperipheral plateau:
+about 14.8 nb per decade from 10⁻⁷ to 10⁻³ GeV², falling off below
+(the kinematic minimum ~ m_e² x²) and dropping once −t passes about
+m_μ² ≈ 10⁻² GeV². That cut-off near m_μ² is the photon-virtuality
+range assumed in σ_LL (see "Energy scan"). About 71 of the 120 nb have
+the μ⁻ at |cos θ| > 0.95, outside the paper's detector.
+
+`make -C 06-mc-multiperipheral/eemm check-hist` (about 10 s) gates:
+
+- `hist-sum`: every histogram, with under- and overflow, sums to σ
+  (worst 6e-15), every point is counted, none is left unbinned;
+- `hist-strata`: the per-hypercube variance of the whole integrand
+  reproduces VEGAS's σᵢ² (to 1e-14), which checks the error method;
+- `hist-stream`: σ is the same with and without `--hist`;
+- `hist-sym-*`: t1 against t2, pT(e⁻) against pT(e⁺) and pT(μ⁻)
+  against pT(μ⁺) agree bin by bin (χ²/ndf below 2; observed 0.87,
+  0.69, 0.99), as the beams are symmetric;
+- `hist-sym-power`: with only the e⁻ tagged the t1/t2 test must fail
+  (χ²/ndf about 1000), showing the symmetry gate can fail at all;
+- the same sum and strata gates on a short run with the paper's
+  muon acceptance and double tag, so vetoed points are exercised.
+
+The x0 … x6 histograms are printed but not gated: gamgam's mappings
+flatten x3, x5 and x6 (max/min about 1.2 to 1.4) but not x0, x1, x4.
