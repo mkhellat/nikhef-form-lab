@@ -9,6 +9,8 @@
 #   make check-scan     → archive run ee.tex:63 (2 PASS) and a
 #                         sqrt(s) = 10 GeV .. 10 TeV scan against the
 #                         leading-log sigma_LL (3 PASS), about 25 s
+#   make check-hist     → --hist histograms: sums, strata, stream,
+#                         symmetry gates (10 PASS), about 10 s
 #   ./eemm_vegas peripp 150
 #   ./eemm_vegas ieee
 #   ./eemm_vegas cdc
@@ -33,7 +35,7 @@ KINC2_SRC = \
 	$(KINC2)/gamgam.c \
 	$(KINC2)/peripp.c
 
-.PHONY: check check-cuts check-scan clean
+.PHONY: check check-cuts check-scan check-hist clean
 
 check: eemm_vegas
 	./eemm_vegas
@@ -116,12 +118,46 @@ check-scan: eemm_vegas
 	else print "PASS: scan-ratio-to-LL"; \
 	exit (up || lg || rt) }'
 
-eemm_vegas: eemm_vegas.c $(VEGAS)/vegas.c $(CDC)/cdc_fp.c \
+# Histograms (--hist), about 10 s. The full default run fills them;
+# its stream is fixed, so every number below is reproducible.
+#   hist-sum, hist-strata  exact self-checks inside eemm_vegas
+#   hist-stream            sigma line identical with and without --hist
+#   hist-sym-*             difference histograms t1-t2, pT(e-)-pT(e+),
+#                          pT(mu-)-pT(mu+) zero within errors:
+#                          chi2/ndf < HCHI2 (symmetric beams; C for mu)
+#   hist-sym-power         an e- only tag must break t1-t2 (chi2/ndf
+#                          above HPOWER), so the symmetry test can fail
+# The cut run checks that vetoed points (f = 0) keep the sums exact.
+HFILE = eemm_hist.txt
+HLOG = eemm_hist.log
+HCHI2 = 2.0
+HPOWER = 20
+SYMVAL = awk '/^\# hist-sym / { v = $$6; sub(/.*=/, "", v); print $$3, v }'
+
+check-hist: eemm_vegas
+	@./eemm_vegas --hist $(HFILE) > $(HLOG); s=$$?; cat $(HLOG); \
+	exit $$s
+	@a=$$(./eemm_vegas | grep '^# sigma='); \
+	b=$$(grep '^# sigma=' $(HLOG)); \
+	echo "# without --hist: $$a"; echo "# with    --hist: $$b"; \
+	test -n "$$a" && test "$$a" = "$$b" && echo "PASS: hist-stream"
+	@$(SYMVAL) $(HLOG) | awk -v max=$(HCHI2) \
+		'{ n++; if ($$2 + 0 < max) print "PASS: hist-sym-" $$1; \
+		   else { print "FAIL: hist-sym-" $$1; bad = 1 } } \
+		END { exit (bad || n != 3) }'
+	./eemm_vegas $(QUICK) $(TAG50) --tag both --hist /dev/null
+	@./eemm_vegas $(QUICK) $(TAG50) --tag eminus --hist /dev/null | \
+	$(SYMVAL) | awk -v min=$(HPOWER) '$$1 == "t1-t2" { n++; \
+		printf "# e- tag only: t1-t2 chi2/ndf = %s\n", $$2; \
+		ok = $$2 + 0 > min } \
+		END { if (n != 1 || !ok) exit 1; print "PASS: hist-sym-power" }'
+
+eemm_vegas: eemm_vegas.c $(VEGAS)/vegas.c $(VEGAS)/vegas.h $(CDC)/cdc_fp.c \
 		$(ME)/eval_naive_cdc.c $(ME)/dressed_naive_cdc.c $(KINC2_SRC)
-	$(CC) $(CFLAGS) -I$(KINC2) -I$(NUM) -I$(CDC) -I$(ME) -o $@ \
+	$(CC) $(CFLAGS) -I$(KINC2) -I$(NUM) -I$(CDC) -I$(ME) -I$(VEGAS) -o $@ \
 		eemm_vegas.c $(VEGAS)/vegas.c $(CDC)/cdc_fp.c \
 		$(ME)/eval_naive_cdc.c $(ME)/dressed_naive_cdc.c \
 		$(KINC2_SRC) -lm
 
 clean:
-	rm -f eemm_vegas
+	rm -f eemm_vegas $(HFILE) $(HLOG)

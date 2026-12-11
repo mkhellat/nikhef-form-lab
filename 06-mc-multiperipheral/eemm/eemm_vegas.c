@@ -57,6 +57,8 @@
  * archive run of ee.tex:63 (299822.63 +- 284 pb) and is gated by
  * archive_gate(). "make check-scan" runs it and an energy scan
  * against the leading-log sigma_LL (--ll, sigma_ll()).
+ * "--hist FILE" also writes histograms (the course's boundaries.c
+ * sets, see "Histograms" below); "make check-hist" gates them.
  *
  *   make -C 06-mc-multiperipheral/eemm check
  *   ./eemm_vegas [options] [stable|peripp|ieee|cdc] [Ebeam]
@@ -66,6 +68,7 @@
 #include "axolib.h"
 #include "eval_mij.h"
 #include "eval_naive_cdc.h"
+#include "vegas.h"
 
 #include <errno.h>
 #include <getopt.h>
@@ -328,17 +331,406 @@ static int cuts_active(void)
 	return cut_tmin > 0.0 || cut_theta > 0.0 || cut_muon;
 }
 
+/*
+ * Histograms (--hist FILE), off by default.
+ *
+ * Without --hist no hook is installed and nothing below runs, so the
+ * default output is bit for bit what it was before histograms
+ * existed. With --hist the VEGAS hooks (vegas.h) see every point;
+ * they draw no random numbers, so sigma, sd and chi2 do not change.
+ *
+ * Particle numbers are kinc2's (gamgam.c, orient.c), as in the
+ * course's boundaries.c:
+ *   1 beam e- (along +z)        2 beam e+ (along -z)
+ *   3 outgoing e-               5 outgoing e+
+ *   4 the mu- mu+ pair as one system (the gamma gamma c.m., mass W)
+ *   6 mu- (u-bar(p6) in peripp) 7 mu+ (v(p7))
+ *   t1 = (p1 - p3)^2 and t2 = (p2 - p5)^2, the photon virtualities.
+ *
+ * The histograms:
+ *   x0 .. x6   the 7 VEGAS variables x[0..6], 40 bins on [0, 1]
+ *              (boundaries.c instance 1, used by twopho.c). They
+ *              show how sigma is spread over the unit cube that
+ *              gamgam() maps to momenta: a flat one means gamgam's
+ *              own mappings already absorbed the peaks.
+ *   lt1, lt2   log10(-t1 / GeV^2), log10(-t2 / GeV^2), 30 bins on
+ *              [-20, 10] (boundaries.c instance 2, used by eee.c).
+ *   lpt3 .. lpt7
+ *              log10(pT / GeV) of particles 3, 4, 5 (as instance 2)
+ *              and also 6, 7 (the muons), 30 bins on [-10, 5].
+ *              pT is the momentum transverse to the beam.
+ *   lmmm       log10(W / GeV), W = mu mu invariant mass, 25 bins on
+ *              [-0.7, 1.8]: threshold 2 m_mu is at -0.675.
+ *   cmu        |cos theta| of the mu- to the beam, 20 bins on [0, 1];
+ *              the paper's muon cuts at 0.75 and 0.95 are bin edges.
+ *
+ * Observables are taken from the momenta the integrand just used:
+ * feemm() stores them in hobs[] (stash_obs()), and vegas() calls the
+ * point hook right after fcn(x) for the same x.
+ */
+enum {
+	O_T1, O_T2, O_PT3, O_PT4, O_PT5, O_PT6, O_PT7, O_MMM, O_CMU,
+	NOBS
+};
+
+#define HMAXB 40		/* most bins in any histogram */
+#define HSLOT (HMAXB + 3)	/* bins + underflow, overflow, NaN */
+
+struct hdef {
+	const char *name;	/* short tag, used in the output */
+	const char *title;	/* what is binned */
+	int nb;			/* number of bins on [lo, hi) */
+	double lo, hi;
+	int xdim;		/* >= 0: bin the VEGAS variable x[xdim] */
+	int obs;		/* else: bin hobs[obs] */
+};
+
+static const struct hdef hdefs[] = {
+	{ "x0", "VEGAS variable x[0]", 40, 0.0, 1.0, 0, -1 },
+	{ "x1", "VEGAS variable x[1]", 40, 0.0, 1.0, 1, -1 },
+	{ "x2", "VEGAS variable x[2]", 40, 0.0, 1.0, 2, -1 },
+	{ "x3", "VEGAS variable x[3]", 40, 0.0, 1.0, 3, -1 },
+	{ "x4", "VEGAS variable x[4]", 40, 0.0, 1.0, 4, -1 },
+	{ "x5", "VEGAS variable x[5]", 40, 0.0, 1.0, 5, -1 },
+	{ "x6", "VEGAS variable x[6]", 40, 0.0, 1.0, 6, -1 },
+	{ "lt1", "log10(-t1/GeV^2), t1 = (p1 - p3)^2 (e- side)",
+	  30, -20.0, 10.0, -1, O_T1 },
+	{ "lt2", "log10(-t2/GeV^2), t2 = (p2 - p5)^2 (e+ side)",
+	  30, -20.0, 10.0, -1, O_T2 },
+	{ "lpt3", "log10(pT/GeV) of particle 3, the outgoing e-",
+	  30, -10.0, 5.0, -1, O_PT3 },
+	{ "lpt4", "log10(pT/GeV) of particle 4, the mu- mu+ pair",
+	  30, -10.0, 5.0, -1, O_PT4 },
+	{ "lpt5", "log10(pT/GeV) of particle 5, the outgoing e+",
+	  30, -10.0, 5.0, -1, O_PT5 },
+	{ "lpt6", "log10(pT/GeV) of particle 6, the mu-",
+	  30, -10.0, 5.0, -1, O_PT6 },
+	{ "lpt7", "log10(pT/GeV) of particle 7, the mu+",
+	  30, -10.0, 5.0, -1, O_PT7 },
+	{ "lmmm", "log10(W/GeV), W = mu- mu+ invariant mass",
+	  25, -0.7, 1.8, -1, O_MMM },
+	{ "cmu", "|cos theta| of the mu- (angle to the beam)",
+	  20, 0.0, 1.0, -1, O_CMU },
+};
+
+#define NHIST ((int)(sizeof hdefs / sizeof hdefs[0]))
+
+/*
+ * Difference histograms, for the symmetry gates of make check-hist.
+ * Each point adds +f*wgt to the bin of observable a and -f*wgt to
+ * the bin of b (same binning as histogram hist). If the two
+ * distributions are equal, every bin of the difference is 0 within
+ * its error. Filling the difference directly gives its error with
+ * the correlation between a and b included (both come from the same
+ * events); subtracting two histograms afterwards would not.
+ */
+struct hdiff {
+	const char *name;
+	int hist;		/* index into hdefs for the binning */
+	int a, b;		/* observables, hobs[a] - hobs[b] */
+	int beam_sym;		/* 1: needs e- <-> e+ symmetric cuts */
+};
+
+static const struct hdiff hdiffs[] = {
+	{ "t1-t2", 7, O_T1, O_T2, 1 },
+	{ "pT(e-)-pT(e+)", 9, O_PT3, O_PT5, 1 },
+	{ "pT(mu-)-pT(mu+)", 12, O_PT6, O_PT7, 0 },
+};
+
+#define NDIFF ((int)(sizeof hdiffs / sizeof hdiffs[0]))
+#define NACC (NHIST + NDIFF)
+
+/* One histogram's accumulators; see hist_end() for the errors. */
+struct hacc {
+	double h[HSLOT];	/* this iteration: sum f*wgt/calls */
+	double s1[HSLOT];	/* this hypercube: sum of f*wgt */
+	double s2[HSLOT];	/* this hypercube: sum of (f*wgt)^2 */
+	double v[HSLOT];	/* this iteration: variance of h */
+	double hw[HSLOT];	/* sum over iterations of w * h */
+	double vw[HSLOT];	/* sum over iterations of w^2 * v */
+	int *touched;		/* slots with s2 != 0 in this hypercube */
+	int ntouched;
+};
+
+static struct hstate {
+	int on;			/* --hist given */
+	long npg;		/* points per VEGAS hypercube */
+	double calls, dv2g;	/* this iteration */
+	long npoint;		/* point() calls this iteration */
+	struct hacc acc[NACC];
+	/* The whole integrand, as one more "bin": checks the strata. */
+	double tot_h, tot_s1, tot_s2, tot_v;
+	double tot_vw;		/* sum over iterations of w^2 * tot_v */
+	double wsum;		/* sum of w over iterations */
+	int nit;
+	/* Self-checks, worst over iterations. */
+	double max_sum_err;	/* |sum of bins - ti| / ti */
+	double max_var_err;	/* |our variance - sdi^2| / sdi^2 */
+	long bad_count;		/* iterations with npoint != calls */
+	long unmatched;		/* f != 0 but no stored observables */
+	int bad_w;		/* an iteration had w = inf or NaN */
+} hs;
+
+static double hobs[NOBS];	/* observables of the current point */
+static int hobs_ok;		/* 1 once feemm() stored them */
+
+/* Called by feemm() for a point that passed gamgam() and the cuts. */
+static void stash_obs(void)
+{
+	hobs[O_T1] = log10(-extra.t1);
+	hobs[O_T2] = log10(-extra.t2);
+	/* pT = p sin(theta), as eepi.c fills boundaries.c instance 2 */
+	hobs[O_PT3] = log10(variab.p3 * variab.st3);
+	hobs[O_PT4] = log10(variab.p4 * variab.st4);
+	hobs[O_PT5] = log10(variab.p5 * variab.st5);
+	hobs[O_PT6] = log10(variad.pp6);
+	hobs[O_PT7] = log10(variad.pp7);
+	hobs[O_MMM] = log10(variad.w);
+	hobs[O_CMU] = fabs(variad.ct6);
+	hobs_ok = 1;
+}
+
+/*
+ * Slot of value v: 0 .. nb-1 a bin, nb underflow (v < lo, also
+ * -inf, e.g. log10(0)), nb+1 overflow (v >= hi), nb+2 NaN.
+ */
+static int slot_of(const struct hdef *d, double v)
+{
+	int b;
+
+	if (isnan(v))
+		return d->nb + 2;
+	if (v < d->lo)
+		return d->nb;
+	if (v >= d->hi)
+		return d->nb + 1;
+	b = (int)((v - d->lo) / (d->hi - d->lo) * d->nb);
+	return b < d->nb ? b : d->nb - 1;	/* rounding at hi */
+}
+
+/*
+ * Points per hypercube, as vegas() computes it (vegas.c, the lines
+ * from "ndmx = MAXDIV" to "npg = ncalls / k"). vegas() does not
+ * hand npg to the hooks; hist_end() checks that we got it right by
+ * rebuilding VEGAS's own iteration variance sdi^2 from the strata.
+ */
+static long vegas_npg(long ncalls, int dim)
+{
+	int ndmx = 100, ng, npg, nd;
+	long k;
+
+	if (ndmx * ndmx > ncalls)
+		ndmx = sqrt(((double)1.0) * ncalls);
+	ng = pow(ncalls * 0.5, 1.0 / dim);
+	if ((2 * ng - ndmx) >= 0) {
+		npg = ng / ndmx + 1;
+		nd = ng / npg;
+		ng = npg * nd;
+	}
+	k = iipow(ng, dim);
+	npg = ncalls / k;
+	return npg < 2 ? 2 : npg;
+}
+
+static int hist_setup(long ncalls)
+{
+	int k;
+
+	hs.on = 1;
+	hs.npg = vegas_npg(ncalls, 7);
+	for (k = 0; k < NACC; k++) {
+		/* at most 2 slots per point (difference histograms) */
+		hs.acc[k].touched = malloc(2 * hs.npg * sizeof(int));
+		if (hs.acc[k].touched == NULL)
+			return 1;
+	}
+	return 0;
+}
+
+static void hist_add(struct hacc *a, int slot, double g)
+{
+	if (a->s2[slot] == 0.0)
+		a->touched[a->ntouched++] = slot;
+	a->h[slot] += g / hs.calls;
+	a->s1[slot] += g;
+	a->s2[slot] += g * g;
+}
+
+/*
+ * End of one VEGAS hypercube (npg points): add its share to the
+ * iteration variance, with VEGAS's own formula (vegas.c, tsi):
+ *   var += (npg * sum g^2 - (sum g)^2) * dv2g.
+ */
+static void hist_flush(void)
+{
+	double n = (double)hs.npg;
+	int k, i;
+
+	for (k = 0; k < NACC; k++) {
+		struct hacc *a = &hs.acc[k];
+
+		for (i = 0; i < a->ntouched; i++) {
+			int s = a->touched[i];
+
+			a->v[s] += (n * a->s2[s] - a->s1[s] * a->s1[s]) *
+				   hs.dv2g;
+			a->s1[s] = a->s2[s] = 0.0;
+		}
+		a->ntouched = 0;
+	}
+	hs.tot_v += (n * hs.tot_s2 - hs.tot_s1 * hs.tot_s1) * hs.dv2g;
+	hs.tot_s1 = hs.tot_s2 = 0.0;
+}
+
+static void hist_begin(int it, double calls, void *ctx)
+{
+	double ncube = calls / hs.npg;	/* hypercubes per iteration */
+	int k;
+
+	(void)it;
+	(void)ctx;
+	hs.calls = calls;
+	/* vegas.c: dv2g = (1/ng)^(2 dim) / (npg^2 (npg - 1)) */
+	hs.dv2g = 1.0 / (ncube * ncube * hs.npg * hs.npg * (hs.npg - 1.0));
+	hs.npoint = 0;
+	hs.tot_h = hs.tot_v = hs.tot_s1 = hs.tot_s2 = 0.0;
+	for (k = 0; k < NACC; k++) {
+		memset(hs.acc[k].h, 0, sizeof hs.acc[k].h);
+		memset(hs.acc[k].v, 0, sizeof hs.acc[k].v);
+	}
+}
+
+static void hist_point(const double *x, int ndim, double f, double wgt,
+		       double calls, void *ctx)
+{
+	double g = f * wgt;	/* this point's f*wgt; f*wgt/calls in h */
+	int k;
+
+	(void)ndim;
+	(void)calls;
+	(void)ctx;
+	hs.npoint++;
+	/* f = 0 (vetoed, no kinematics): adds 0, but still a call. */
+	if (g != 0.0) {
+		if (!hobs_ok) {
+			int o;
+
+			hs.unmatched++;
+			for (o = 0; o < NOBS; o++)
+				hobs[o] = NAN;
+		}
+		hs.tot_h += g / hs.calls;
+		hs.tot_s1 += g;
+		hs.tot_s2 += g * g;
+		for (k = 0; k < NHIST; k++) {
+			const struct hdef *d = &hdefs[k];
+			double v = d->xdim >= 0 ? x[d->xdim] : hobs[d->obs];
+
+			hist_add(&hs.acc[k], slot_of(d, v), g);
+		}
+		for (k = 0; k < NDIFF; k++) {
+			const struct hdiff *d = &hdiffs[k];
+			int sa = slot_of(&hdefs[d->hist], hobs[d->a]);
+			int sb = slot_of(&hdefs[d->hist], hobs[d->b]);
+
+			if (sa != sb) {
+				hist_add(&hs.acc[NHIST + k], sa, g);
+				hist_add(&hs.acc[NHIST + k], sb, -g);
+			}
+		}
+	}
+	if (hs.npoint % hs.npg == 0)
+		hist_flush();
+}
+
+/*
+ * End of one iteration: combine it into the totals.
+ *
+ * Value. vegas() averages the iteration estimates ti with weight
+ * w = ti^2 / sdi^2 (vegas.h). We combine each bin the same way,
+ *   H = sum_i w_i H_i / sum_i w_i,
+ * so the bins (with under/overflow) add up to the printed sigma.
+ *
+ * Error. Inside one iteration, VEGAS splits the unit cube into equal
+ * hypercubes with npg points each, and its sdi^2 adds up the spread
+ * of f*wgt inside each hypercube (stratified sampling). We do the
+ * same for every bin, with f*wgt replaced by f*wgt times "the point
+ * is in this bin". That is the variance of the bin estimate H_i in
+ * the same sense as sdi^2 is the variance of ti. (The plain
+ * sum (f*wgt)^2 / calls^2 ignores the strata and is too large;
+ * vegas/test_vegas_toy.c shows that.) Applied to the whole
+ * integrand it must give sdi^2 back: max_var_err checks this, and
+ * with it that npg and the hypercube boundaries are right.
+ * Iterations are independent, so, holding the w_i fixed,
+ *   var(H) = sum_i w_i^2 var(H_i) / (sum_i w_i)^2.
+ * Caveats, to keep it honest: (1) the w_i are themselves estimated
+ * from the same points, which is ignored, as VEGAS ignores it for
+ * sd; (2) the strata variance is an estimate from npg points per
+ * hypercube; for a peaked integrand it can be low in bins that few
+ * large weights dominate (the same reason VEGAS's sd can be
+ * optimistic, see the reference gate in main()). Measured with the
+ * symmetry checks (hist_finish): the full default run gives
+ * chi2/ndf 0.7 to 1.0, so there the errors are about right; short
+ * runs with hard cuts (100000 calls x 5, 20 mrad tags at 50 GeV)
+ * gave up to 2.3, so there read them as up to ~1.5 times too
+ * small; (3) this total
+ * error is not VEGAS's sd, which uses sum ti^2 / (it sum w); the
+ * two agree when all ti are equal. hist_finish() prints both.
+ */
+static void hist_end(const struct vegas_iter_info *info, void *ctx)
+{
+	double w = info->w, e;
+	int k, s;
+
+	(void)ctx;
+	if (hs.npoint % hs.npg != 0)	/* partial cube: should not be */
+		hist_flush();
+	if (hs.npoint != (long)info->calls)
+		hs.bad_count++;
+	if (!isfinite(w)) {
+		hs.bad_w = 1;
+		return;
+	}
+	e = fabs(hs.tot_v - info->sdi * info->sdi) /
+	    (info->sdi * info->sdi);
+	if (!(e <= hs.max_var_err))
+		hs.max_var_err = e;
+	for (k = 0; k < NACC; k++) {
+		struct hacc *a = &hs.acc[k];
+		double sum = 0.0;
+
+		for (s = 0; s < HSLOT; s++) {
+			sum += a->h[s];
+			a->hw[s] += w * a->h[s];
+			a->vw[s] += w * w * a->v[s];
+		}
+		e = fabs(sum - info->ti) / fabs(info->ti);
+		if (k < NHIST && !(e <= hs.max_sum_err))
+			hs.max_sum_err = e;
+	}
+	e = fabs(hs.tot_h - info->ti) / fabs(info->ti);
+	if (!(e <= hs.max_sum_err))
+		hs.max_sum_err = e;
+	hs.tot_vw += w * w * hs.tot_v;
+	hs.wsum += w;
+	hs.nit++;
+}
+
 static double feemm(double *x)
 {
 	double dj, me2;
 	V4 p1, p2, p3, p5, p6, p7, q1, q2, Q;
 
+	if (hs.on)
+		hobs_ok = 0;
 	dj = gamgam(ebeam, me, me, me, me, mmu, mmu, 0.0, 2.0 * ebeam, x, 0, 1);
 	if (!(dj > 0.0) || !isfinite(dj))
 		return 0.0;
 	/* Cuts first: a vetoed point costs no matrix element. */
 	if (vetoed())
 		return 0.0;
+	if (hs.on)
+		stash_obs();
 	reconstruct(&p1, &p2, &p3, &p5, &p6, &p7);
 	vsub(&q1, &p1, &p3);
 	vsub(&q2, &p2, &p5);
@@ -565,6 +957,11 @@ static void usage(FILE *out, const char *prog)
 		"                paper's standard detector\n"
 		"  --ll          also print the leading-log sigma_LL\n"
 		"                (uncut runs only; used by make check-scan)\n"
+		"  --hist FILE   also fill histograms (x[0..6], log10|t1|,\n"
+		"                log10|t2|, log10 pT, mu mu mass, muon\n"
+		"                |cos theta|) and write them to FILE as text\n"
+		"                tables (FILE '-' = stdout); off by default.\n"
+		"                Also prints self-checks (make check-hist)\n"
 		"  --help        show this text\n"
 		"BACKEND and EBEAM may also be given positionally, as in\n"
 		"  %s peripp 150\n"
@@ -634,6 +1031,181 @@ static int bad_value(const char *prog, const char *opt, const char *val)
 	return 2;
 }
 
+/* Combined value and error of slot s of accumulator a (hist_end). */
+static double hval(const struct hacc *a, int s)
+{
+	return a->hw[s] / hs.wsum;
+}
+
+static double herr(const struct hacc *a, int s)
+{
+	return sqrt(a->vw[s]) / hs.wsum;
+}
+
+/* Write every histogram as a plain text table (see usage()). */
+static int hist_write(FILE *out)
+{
+	int k, s;
+
+	fprintf(out,
+		"# eemm_vegas --hist: e- e+ -> e- e+ mu- mu+, Ebeam=%g GeV,"
+		" backend=%s\n"
+		"# cuts: tmin=%g GeV^2 theta-tag=%g rad (%s) muon-acc=%s\n"
+		"# sigma = %.10g +- %.3g nb (VEGAS avgi and sd), %d "
+		"iterations\n"
+		"# Particles (kinc2 numbering): 1, 2 beam e-, e+; 3 e-; 5 e+;"
+		"\n#   4 the mu- mu+ pair; 6 mu-; 7 mu+. t1 = (p1 - p3)^2,"
+		" t2 = (p2 - p5)^2.\n"
+		"# Each block is one histogram; blocks are separated by two"
+		" blank\n#   lines (gnuplot: plot 'FILE' index N using "
+		"1:5:6 with yerrorbars).\n"
+		"# Columns: xlo xhi sigma_bin err dsigma/dx err, in nb and "
+		"nb per\n#   unit of x. The bins plus underflow, overflow and"
+		" NaN add up to\n#   sigma. Errors are one standard "
+		"deviation (eemm_vegas.c, hist_end).\n\n",
+		ebeam, be_name(g_be), cut_tmin, cut_theta,
+		cut_theta > 0.0 ? tag_name(cut_tag) : "off",
+		cut_muon ? "paper" : "none", avgi, sd, hs.nit);
+	for (k = 0; k < NHIST; k++) {
+		const struct hdef *d = &hdefs[k];
+		const struct hacc *a = &hs.acc[k];
+		double dx = (d->hi - d->lo) / d->nb, sum = 0.0;
+
+		for (s = 0; s < d->nb + 3; s++)
+			sum += hval(a, s);
+		fprintf(out,
+			"# [%d] %s: %s\n"
+			"# %d bins on [%g, %g), width %g\n"
+			"# underflow %.6e +- %.2e nb\n"
+			"# overflow  %.6e +- %.2e nb\n"
+			"# NaN       %.6e nb\n"
+			"# sum of bins, underflow, overflow, NaN: %.10g nb\n",
+			k, d->name, d->title, d->nb, d->lo, d->hi, dx,
+			hval(a, d->nb), herr(a, d->nb), hval(a, d->nb + 1),
+			herr(a, d->nb + 1), hval(a, d->nb + 2), sum);
+		for (s = 0; s < d->nb; s++) {
+			double lo = d->lo + s * dx, hi = lo + dx;
+
+			/* print 0, not a rounding remnant like 1.4e-16 */
+			if (fabs(lo) < 1e-9 * dx)
+				lo = 0.0;
+			if (fabs(hi) < 1e-9 * dx)
+				hi = 0.0;
+			fprintf(out, "%-11.6g %-11.6g %.6e %.3e %.6e %.3e\n",
+				lo, hi, hval(a, s), herr(a, s),
+				hval(a, s) / dx, herr(a, s) / dx);
+		}
+		fprintf(out, "\n\n");
+	}
+	return ferror(out);
+}
+
+/*
+ * After the run: write FILE, print the self-checks. Two of them are
+ * exact and gate every --hist run (exit status 1 on failure):
+ *   hist-sum     every histogram, with under/overflow and NaN,
+ *                adds up to sigma within 1e-12, and so did every
+ *                iteration (to ti); point() ran calls times; every
+ *                point with f != 0 had observables stored.
+ *   hist-strata  the strata variance of the whole integrand equals
+ *                VEGAS's own sdi^2 (see hist_end) within 1e-9.
+ * The symmetry lines (hist-sym) are statistical: a short run with
+ * hard cuts may fluctuate, so they are only printed here, and make
+ * check-hist puts a bound on them for its fixed full-size run.
+ */
+static int hist_finish(FILE *out, const char *path)
+{
+	double worst = 0.0;
+	int bad = 0, sym, k, s;
+
+	if (hist_write(out) || (out != stdout && fclose(out) != 0)) {
+		fprintf(stderr, "FAIL: cannot write %s\n", path);
+		return 1;
+	}
+	printf("# hist: %d histograms -> %s  (%d iterations, %ld points "
+	       "per hypercube)\n",
+	       NHIST, path, hs.nit, hs.npg);
+	for (k = 0; k < NHIST; k++) {
+		const struct hdef *d = &hdefs[k];
+		const struct hacc *a = &hs.acc[k];
+		double sum = 0.0;
+
+		for (s = 0; s < d->nb + 3; s++)
+			sum += hval(a, s);
+		if (!(fabs(sum - avgi) <= worst * fabs(avgi)))
+			worst = fabs(sum - avgi) / fabs(avgi);
+		printf("# hist %-5s sum=%.12g  under=%.3g over=%.3g "
+		       "nan=%.3g nb\n",
+		       d->name, sum, hval(a, d->nb), hval(a, d->nb + 1),
+		       hval(a, d->nb + 2));
+	}
+	printf("# hist: error of sigma the same way as the bins' errors "
+	       "%.3g nb (VEGAS sd %.3g nb)\n",
+	       sqrt(hs.tot_vw) / hs.wsum, sd);
+	printf("# hist-sum: worst |sum - sigma|/sigma %.2g (final), "
+	       "%.2g (per iteration vs ti); count errors %ld, "
+	       "unmatched points %ld\n",
+	       worst, hs.max_sum_err, hs.bad_count, hs.unmatched);
+	if (!(worst < 1e-12) || !(hs.max_sum_err < 1e-12) ||
+	    hs.bad_count || hs.unmatched || hs.bad_w || hs.nit < 1) {
+		printf("FAIL: hist-sum\n");
+		bad = 1;
+	} else {
+		printf("PASS: hist-sum\n");
+	}
+	printf("# hist-strata: worst |strata variance - sdi^2|/sdi^2 = "
+	       "%.2g (tol 1e-9)\n",
+	       hs.max_var_err);
+	if (!(hs.max_var_err < 1e-9) || hs.bad_w) {
+		printf("FAIL: hist-strata\n");
+		bad = 1;
+	} else {
+		printf("PASS: hist-strata\n");
+	}
+
+	/*
+	 * Symmetry: each difference histogram should be 0 within its
+	 * errors, so chi2 = sum (bin / err)^2 over filled slots should
+	 * be about ndf. An eminus or eplus tag breaks e- <-> e+
+	 * symmetry: there a large chi2 is expected.
+	 */
+	sym = !(cut_theta > 0.0 &&
+		(cut_tag == TAG_EMINUS || cut_tag == TAG_EPLUS));
+	for (k = 0; k < NDIFF; k++) {
+		const struct hdiff *d = &hdiffs[k];
+		const struct hacc *a = &hs.acc[NHIST + k];
+		double chi2 = 0.0;
+		int ndf = 0;
+
+		for (s = 0; s < HSLOT; s++) {
+			if (a->vw[s] > 0.0) {
+				double z = hval(a, s) / herr(a, s);
+
+				chi2 += z * z;
+				ndf++;
+			}
+		}
+		printf("# hist-sym %s chi2=%.2f ndf=%d chi2/ndf=%.3f%s\n",
+		       d->name, chi2, ndf, ndf ? chi2 / ndf : 0.0,
+		       d->beam_sym && !sym ? "  (asymmetric tag cut)" : "");
+	}
+
+	/* Grid check, printed only: how flat is dsigma/dx[i]? */
+	for (k = 0; k < NHIST && hdefs[k].xdim >= 0; k++) {
+		const struct hacc *a = &hs.acc[k];
+		double lo = INFINITY, hi = 0.0;
+
+		for (s = 0; s < hdefs[k].nb; s++) {
+			lo = fmin(lo, hval(a, s));
+			hi = fmax(hi, hval(a, s));
+		}
+		printf("# hist-flat %s: bins from %.3g to %.3g nb "
+		       "(max/min %.3g)\n",
+		       hdefs[k].name, lo, hi, hi / lo);
+	}
+	return bad;
+}
+
 int main(int argc, char **argv)
 {
 	static const struct option longopts[] = {
@@ -649,6 +1221,7 @@ int main(int argc, char **argv)
 		{ "tag", required_argument, NULL, 'g' },
 		{ "muon-acc", required_argument, NULL, 'm' },
 		{ "ll", no_argument, NULL, 'L' },
+		{ "hist", required_argument, NULL, 'H' },
 		{ "help", no_argument, NULL, 'h' },
 		{ NULL, 0, NULL, 0 }
 	};
@@ -656,6 +1229,8 @@ int main(int argc, char **argv)
 	int itmax = ITMAX_REF;
 	int calls_set = 0, iters_set = 0, want_ll = 0, c;
 	double st, ie, cd, tol, acc = 1e-4, x;
+	const char *hist_path = NULL;
+	FILE *hist_out = NULL;
 
 	while ((c = getopt_long(argc, argv, "", longopts, NULL)) != -1) {
 		switch (c) {
@@ -721,6 +1296,11 @@ int main(int argc, char **argv)
 		case 'L':
 			want_ll = 1;
 			break;
+		case 'H':
+			if (*optarg == '\0')
+				return bad_value(argv[0], "--hist", optarg);
+			hist_path = optarg;
+			break;
 		case 'h':
 			usage(stdout, argv[0]);
 			return 0;
@@ -754,6 +1334,15 @@ int main(int argc, char **argv)
 		fprintf(stderr, "%s: --ll needs the uncut cross section\n",
 			argv[0]);
 		return 2;
+	}
+	/* Open the histogram file now, not after a long run. */
+	if (hist_path) {
+		hist_out = strcmp(hist_path, "-") == 0 ? stdout
+						     : fopen(hist_path, "w");
+		if (hist_out == NULL) {
+			perror(hist_path);
+			return 2;
+		}
 	}
 
 	/* CDC and IEEE Hessians are much heavier than Σ M_ij. */
@@ -789,9 +1378,22 @@ int main(int argc, char **argv)
 		(void)ranf((LONG)seed);
 		printf("# seed=%ld\n", seed);
 	}
+	if (hist_path) {
+		struct vegas_hooks h = { hist_begin, hist_point, hist_end,
+					 NULL };
+
+		if (hist_setup(ncalls)) {
+			fprintf(stderr, "%s: out of memory\n", argv[0]);
+			return 1;
+		}
+		vegas_set_hooks(&h);
+	}
 	vegas(feemm, acc, 7, ncalls, itmax, 0);
+	vegas_set_hooks(NULL);
 	printf("# sigma=%.8g nb  sd=%.3g nb  chi2=%.3g  n_acc=%ld\n", avgi, sd,
 	       chi2a, n_acc);
+	if (hist_path && hist_finish(hist_out, hist_path))
+		return 1;
 	/* One line for make check-scan: sqrt(s), sigma, sd, sigma_LL. */
 	if (want_ll)
 		printf("# ll sqrts=%.8g sigma=%.8g sd=%.3g sigma_LL=%.8g nb\n",
