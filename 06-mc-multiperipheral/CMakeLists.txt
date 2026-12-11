@@ -110,6 +110,14 @@ target_include_directories(vegas_lib PUBLIC ${MUMU_ROOT}/vegas)
 # vegas.c calls ipow/iipow from kinc2 (static-lib order matters on GNU ld).
 target_link_libraries(vegas_lib PUBLIC kinc2 ${MUMU_MATH_LIBS})
 
+# Toy integrals and the per-point hook tests (well under 1 s).
+add_executable(test_vegas_toy ${MUMU_ROOT}/vegas/test_vegas_toy.c)
+target_link_libraries(test_vegas_toy PRIVATE vegas_lib ${MUMU_MATH_LIBS})
+add_test(NAME vegas_toy COMMAND $<TARGET_FILE:test_vegas_toy>)
+set_tests_properties(vegas_toy PROPERTIES
+  PASS_REGULAR_EXPRESSION "PASS: vegas_toy" FAIL_REGULAR_EXPRESSION "FAIL"
+  TIMEOUT 60)
+
 # pi0 2->3 VEGAS scan; --check exit status is the verdict (~11 s locally).
 add_executable(xsec_pi0_vegas ${DRIVER_DIR}/xsec_pi0_vegas.c)
 target_link_libraries(xsec_pi0_vegas PRIVATE kinc2 vegas_lib ${MUMU_MATH_LIBS})
