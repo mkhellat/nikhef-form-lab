@@ -1,6 +1,8 @@
 /*
- * VEGAS, plot calls removed. See vegas.h for the lineage.
- * Body otherwise follows formcourse/kinc/vegas.c.
+ * VEGAS. See vegas.h for the lineage and the hooks.
+ * Body follows formcourse/kinc/vegas.c; the course's plot calls
+ * (Replot, xplot, PlotIt) are replaced by the optional hooks, at the
+ * same three places.
  */
 #include "vegas.h"
 
@@ -16,16 +18,27 @@ double xi[MAXDIV + 1][MAXDIM], d[MAXDIV + 1][MAXDIM], di[MAXDIV + 1][MAXDIM];
 int nxi[MAXDIV + 1][MAXDIM];
 double avgi, sd, chi2a;
 
+/* All NULL: no hook installed (the default). */
+static struct vegas_hooks hooks;
+
 double ranf(long dummy);
 double ipow(double, int);
 int iipow(int, int);
+
+void vegas_set_hooks(const struct vegas_hooks *h)
+{
+	static const struct vegas_hooks none;
+
+	hooks = h ? *h : none;
+}
 
 void vegas(double (*fcn)(double *), double accuracy, int dimension,
 	   long ncalls, int itmax, int printflag)
 {
 	int i, j, k, ndmx, nd, ng, npg, ndm, iaj, iaj1, mds;
 	double calls, dxg, dv2g, xnd, xjac, rc, dr, xn, xo, ti, tsi, fb, f2b;
-	double wgt, f, f2, ti2;
+	double wgt, f, f2, ti2, fx;
+	struct vegas_iter_info info;
 	double xin[MAXDIV + 1], r[MAXDIV + 1], dx[MAXDIM], dt[MAXDIM];
 	int ia[MAXDIM], kg[MAXDIM];
 	double xl[MAXDIM], xu[MAXDIM], qran[MAXDIM], x[MAXDIM];
@@ -112,6 +125,9 @@ void vegas(double (*fcn)(double *), double accuracy, int dimension,
 reiterate:
 	it++;
 	tsi = ti = 0.;
+	/* Hook 1 (course: Replot): a new iteration starts. */
+	if (hooks.iter_begin)
+		hooks.iter_begin(it, calls, hooks.ctx);
 	for (j = 0; j < dimension; j++) {
 		kg[j] = 1;
 		for (i = 0; i < nd; i++) {
@@ -140,7 +156,11 @@ reloop:
 			x[j] = xl[j] + rc * dx[j];
 			wgt *= xo * xnd;
 		}
-		f = fcn(x) * wgt;
+		fx = fcn(x);
+		f = fx * wgt;
+		/* Hook 2 (course: xplot(currentplot, f/calls, wgt/calls)). */
+		if (hooks.point)
+			hooks.point(x, dimension, fx, wgt, calls, hooks.ctx);
 		f2 = f * f;
 		fb += f;
 		f2b += f2;
@@ -180,6 +200,23 @@ reloop:
 	if (it > 1)
 		chi2a = sd * (schi / swgt - avgi * avgi) / (it - 1);
 	sd = sqrt(one / sd);
+	/*
+	 * Snapshot for hook 3 now: the printing below overwrites tsi.
+	 * Only copies values; wgt here is this iteration's weight w.
+	 */
+	if (hooks.iter_end) {
+		info.it = it;
+		info.last = !((it < itmax)
+			      && (fabs(accuracy) < fabs(sd / avgi)));
+		info.calls = calls;
+		info.ti = ti;
+		info.sdi = sqrt(tsi);
+		info.w = wgt;
+		info.swgt = swgt;
+		info.avgi = avgi;
+		info.sd = sd;
+		info.chi2a = chi2a;
+	}
 	if (printflag) {
 		tsi = sqrt(tsi);
 		if (printflag == 10) {
@@ -211,6 +248,9 @@ reloop:
 			}
 		}
 	}
+	/* Hook 3 (course: PlotIt): this iteration is done. */
+	if (hooks.iter_end)
+		hooks.iter_end(&info, hooks.ctx);
 	for (j = 0; j < dimension; j++) {
 		dt[j] = 0;
 		for (i = 0; i < nd; i++) {
