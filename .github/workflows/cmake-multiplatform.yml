@@ -115,6 +115,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: make -C eemm check-scan
 
+      # Histograms through the vegas hooks: sums, strata, t1/t2 symmetry.
+      - name: eemm make check-hist
+        if: ${{ !cancelled() }}
+        run: make -C eemm check-hist
+
       # gamgam/peripp, digit-loss and CDC-60 gates via the Makefile.  ~46 s.
       - name: kinc2-driver make check
         if: ${{ !cancelled() }}
