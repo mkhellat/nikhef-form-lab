@@ -1,30 +1,127 @@
 # eemm — VEGAS driver for e⁻e⁺ → e⁻e⁺μ⁻μ⁺
 
-Thin replacement for the vendored `eemm.c` that `kinc2/README.md`
-describes and does not ship: `vegas` on the 7-dimensional unit cube,
-`gamgam` for the Jacobian, then a matrix-element backend.
+`eemm_vegas` computes the total cross section σ of e⁻e⁺ → e⁻e⁺μ⁻μ⁺
+(two-photon muon-pair production, the "multiperipheral" process) by
+Monte Carlo integration. It is a thin replacement for the vendored
+`eemm.c` that `kinc2/README.md` describes and does not ship: `vegas`
+on the 7-dimensional unit cube, `gamgam` for the Jacobian, then a
+matrix-element backend. Optional extras: acceptance cuts, an energy
+scan, histograms and unweighted events.
+
+Contents: [Build](#build), [Quick start](#quick-start),
+[Options](#options), [Physics and normalisation](#physics-and-normalisation),
+[Checks](#checks), [Acceptance cuts](#acceptance-cuts),
+[Energy scan](#energy-scan), [Histograms](#histograms),
+[Unweighted events](#unweighted-events),
+[Known issues and open points](#known-issues-and-open-points).
+
+## Build
+
+```bash
+make -C 06-mc-multiperipheral/eemm
+```
+
+This builds `eemm_vegas` from `eemm_vegas.c` plus the course `kinc2`
+sources (`gamgam`, `peripp`, `ranf` and the mappings), `vegas`, `cdc_fp`
+(the CDC-60 floating point) and `me` (`eval_naive_cdc.c`,
+`dressed_naive_cdc.c`), with `-lm`. `make clean` removes it and the
+output files.
+
+CMake builds the same program as the target `eemm_vegas`, with the tests
+`eemm_vegas` and `eemm_vegas_peripp`. It uses `getopt_long` from
+`<getopt.h>`, so it is built only where that header exists (Linux,
+macOS, MinGW); the MSVC Windows job skips it with a STATUS message
+(`06-mc-multiperipheral/CMakeLists.txt`, `README-cmake.md`).
+
+## Quick start
+
+Run these from the `eemm/` directory after building:
+
+```bash
+make check                        # the reference gates, see "Checks"
+./eemm_vegas                      # stable backend, Ebeam = 15 GeV
+./eemm_vegas peripp 150           # positional form: BACKEND [EBEAM]
+./eemm_vegas --backend peripp --ebeam 150
+./eemm_vegas ieee                 # optional, no gate
+./eemm_vegas cdc                  # optional, no gate
+./eemm_vegas --seed 7 --calls 50000 --iters 5
+./eemm_vegas --ebeam 50 --muon-acc paper --theta-tag 0.020 --tag both
+./eemm_vegas --tmin 1 --calls 100000 --iters 5
+./eemm_vegas --help
+```
+
+The last two lines are the cut examples discussed under
+"Acceptance cuts".
+
+## Options
+
+`./eemm_vegas [options] [BACKEND [EBEAM]]`. All cuts are off by default.
+
+| Option | Meaning | Default |
+|---|---|---|
+| `--backend B` | `stable`, `peripp`, `ieee`, `cdc` | `stable` |
+| `--ebeam GEV` | beam energy, must exceed 2 m_μ | 15 |
+| `--sqrts GEV` | same as `--ebeam GEV/2` | none |
+| `--seed N` | seed `ranf`, N in 1 to 2147483562 | fixed stream |
+| `--calls N` | VEGAS calls per iteration | 400000 |
+| `--iters N` | VEGAS iterations | 10 |
+| `--acc X` | VEGAS accuracy goal sd/σ | 1e-4 |
+| `--tmin T` | keep `\|t1\|, \|t2\| >= T` (GeV²) | off |
+| `--theta-tag TH` | electron tagged at angle `>= TH` rad | off |
+| `--tag MODE` | `single` `both` `any` `eminus` `eplus` | `single` |
+| `--muon-acc A` | `none` or `paper` (both muons seen) | `none` |
+| `--ll` | also print the leading-log σ_LL | off |
+| `--hist FILE` | write histograms (`-` = stdout) | off |
+| `--events N` | also write N unweighted events | off |
+| `--events-file FILE` | where the events go | `eemm_events.txt` |
+| `--help` | show the usage text | none |
+
+For `ieee` and `cdc` the defaults are `--calls 400` and `--iters 2`.
+
+Notes:
+
+- The positional form (`BACKEND [EBEAM]`) still works and overrides
+  `--backend` and `--ebeam`.
+- `--seed N` (1 to 2147483562; 0 is rejected) seeds the `kinc2` `ranf`
+  once before `vegas`, so the stream is reproducible. Without `--seed`
+  the fixed default stream is used and the `make check` numbers are
+  unchanged.
+- `--tag` only acts together with `--theta-tag` (see
+  [Known issues](#known-issues-and-open-points)). `--ll` is for uncut
+  runs only, `--events-file` needs `--events N`; see "Energy scan",
+  "Histograms" and "Unweighted events" for these.
+- An invalid option or value, too many positional arguments, a beam
+  energy not above 2 m_μ, `--ll` with cuts, or `--events-file` without
+  `--events` exits with status 2.
+- The 119.555 nb gate applies only to the reference configuration, and
+  the archive gate (see "Energy scan") only to `Ebeam = 150` with
+  `--calls 33000 --iters 8`; any other run prints `# no reference gate`.
+
+## Physics and normalisation
 
 Beam energy is 15 GeV by default (the same PETRA-scale value as
 `kinc2-driver/check_eemm_gamgam`); an optional second argument sets
 another `Ebeam`; `--ebeam GEV` or `--sqrts GEV` (= 2 `Ebeam`) do the
 same. Masses are the physical electron and muon. `m4` runs
-from 0 to `2 Ebeam`. By default there is **no** minimum-|t| cut and no
+from 0 to `2 Ebeam`. By default there is **no** minimum-\|t\| cut and no
 scattering-angle veto, so the soft multiperipheral peak stays inside
 the integral (the total cross section). Optional acceptance cuts are
 described below.
-
-| --backend | |M|² |
-|---|---|
-| `stable` (default) | `¼ Σ M_ij / (t1 t2 B)²`, `B = civita.bb` |
-| `peripp` | `kinc2/peripp.c`, the archive's own matrix element |
-| `ieee` | same `¼/(t1 t2)²` prefactor on L⊗L(naive) in IEEE double |
-| `cdc` | same prefactor on L⊗L(naive) in `cdc_fp` |
 
 The integrand is `(ħc)² * dj * |M|²` in nb, `(ħc)² = 0.389379e6 nb GeV²`.
 `dj` already holds the flux `1/(2s)`, the couplings `e⁸` and the
 `(2π)⁻⁸` of four-body phase space, all through `gamgam`'s `mconstant`
 (the derivation is at the top of `eemm_vegas.c`). An earlier version
 also divided by `2s`, copying `eee.c`; that counted the flux twice.
+
+The matrix-element backends (`--backend`):
+
+| Backend | \|M\|² |
+|---|---|
+| `stable` (default) | `¼ Σ M_ij / (t1 t2 B)²`, `B = civita.bb` |
+| `peripp` | `kinc2/peripp.c`, the archive's own matrix element |
+| `ieee` | same `¼/(t1 t2)²` prefactor on L⊗L(naive) in IEEE double |
+| `cdc` | same prefactor on L⊗L(naive) in `cdc_fp` |
 
 At `Ebeam = 15` the stable and peripp backends are gated against the
 paper value 119.555 ± 0.019 nb (twophoton.pdf, PDF p.10) within
@@ -34,38 +131,33 @@ high, several quoted sd, cause not pinned down. The archive run at
 "Energy scan" below: it agrees to 9.0e-5, the size of our newer ħc and
 muon mass.
 
-```bash
-make -C 06-mc-multiperipheral/eemm check
-./eemm_vegas peripp 150
-./eemm_vegas ieee
-./eemm_vegas cdc
-./eemm_vegas --backend peripp --ebeam 150
-./eemm_vegas --seed 7 --calls 50000 --iters 5
-./eemm_vegas --ebeam 50 --muon-acc paper --theta-tag 0.020 --tag both
-./eemm_vegas --tmin 1 --calls 100000 --iters 5
-./eemm_vegas --help
-```
+## Checks
 
-The positional form (`BACKEND [EBEAM]`) still works and overrides
-`--backend` and `--ebeam`. Other options: `--calls N`, `--iters N`,
-`--acc X`, `--ll` (also print the leading-log σ, see "Energy scan"),
-`--hist FILE` (write histograms, `-` for stdout; see "Histograms"),
-and `--events N` with `--events-file FILE` (unweighted events; see
-"Unweighted events").
-`--seed N` (1 to 2147483562; 0 is rejected) seeds the
-`kinc2` `ranf` once before `vegas`, so the stream is reproducible.
-Without `--seed` the fixed default stream is used and the `make check`
-numbers are unchanged. The 119.555 nb gate applies only to the
-reference configuration, and the archive gate (see "Energy scan") only
-to `Ebeam = 150` with `--calls 33000 --iters 8`; any other run prints
-`# no reference gate`.
-An invalid option exits with status 2.
+Each target builds `eemm_vegas` first. Run one with
+`make -C 06-mc-multiperipheral/eemm TARGET`.
+
+| Target | What it gates | Time | CTest | CI |
+|---|---|---|---|---|
+| `check` | σ at 15 GeV vs 119.555 nb (2 `PASS`) | 3.4 s each | yes | yes |
+| `check-cuts` | paper Tables 1, 2; 3 self-checks (7) | 12 s | no | yes |
+| `check-scan` | archive run and energy scan (5) | 20 s | no | yes |
+| `check-hist` | histogram sums, errors, symmetry (10) | 10 s | no | yes |
+| `check-events` | event momenta, cuts, σ, stream (24) | 15 s | no | yes |
+
+"CI" is the weekly workflow. The number in brackets is the number of
+`PASS` lines.
 
 `make check` prints `PASS: eemm_vegas` and `PASS: eemm_vegas_peripp`
 (about 3.4 s each). The stable run also checks, on one accepted point
 with both `|t|` in `(0.05, 5)`, that the IEEE-naive and CDC-naive
 values are finite. The optional `ieee` and `cdc` runs use fewer calls
 because the Hessian is much heavier than `Σ M_ij`, and have no gate.
+
+CTest runs only the uncut `eemm_vegas` gates (`eemm_vegas` and
+`eemm_vegas_peripp`). The Makefile targets
+`check-cuts`, `check-scan`, `check-hist` and `check-events` are not in
+CTest; the weekly CI (`.github/workflows/cmake-multiplatform.yml`, job
+`makefile-checks`) runs `make check` and all four.
 
 ## Acceptance cuts
 
@@ -91,16 +183,12 @@ seen when `|cos θ| < 0.95` and either `pT >= 1 GeV` for
 `|cos θ| < 0.75`, or `|pL| >= 1 GeV` for `0.75 <= |cos θ| < 0.95`.
 Both muons must be seen.
 
-Examples (the first is the double-tag gate, `sigma = 0.0058268 nb`, i.e.
-5.827 pb, `PASS`; the second prints `sigma = 0.0085855 nb` and
-`# no reference gate`):
+The last two commands of "Quick start" are examples: the first is the
+double-tag gate (`sigma = 0.0058268 nb`, i.e. 5.827 pb, `PASS`); the
+second prints `sigma = 0.0085855 nb` and `# no reference gate`.
 
-```bash
-./eemm_vegas --ebeam 50 --muon-acc paper --theta-tag 0.020 --tag both
-./eemm_vegas --tmin 1 --calls 100000 --iters 5
-```
-
-`make check-cuts` (about 12 s) prints seven `PASS` lines. Four gate
+`make check-cuts` (about 12 s, see "Checks") prints seven `PASS`
+lines. Four gate
 `eemm_vegas` against twophoton.pdf p.24, each within
 max(3 combined sd, 1%) of the paper value:
 
@@ -119,11 +207,6 @@ within 3 sd. Both tag rows use `--muon-acc paper --theta-tag 0.020`.
 says "at least one", but at `Ebeam` 50 we get `any` = 93.4 pb and
 `both` = 5.83 pb. Then `any - both` = 87.6 pb matches the table's
 87.7 pb, while `any` is 13 sd off. The paper's rows are disjoint.
-
-CTest runs only the uncut `eemm_vegas` gates. The Makefile targets
-`check-cuts`, `check-scan`, `check-hist` and `check-events` are not in
-CTest; the weekly CI (`.github/workflows/cmake-multiplatform.yml`, job
-`makefile-checks`) runs `make check` and all four.
 
 ## Energy scan
 
@@ -314,3 +397,28 @@ when |t| is near 1e-15 GeV².
   events tested against the paper's cuts, must both fail;
 - σ from the trials agrees with VEGAS (pull −1.4); σ is unchanged by
   `--events`; and the same seed gives an identical file.
+
+## Known issues and open points
+
+Read these before trusting σ/σ_LL or a stable-backend σ with cuts.
+
+- **+0.10% against 119.555 nb.** Both stable and peripp give about
+  119.67 nb, about 0.1% high and several quoted sd; the cause is not
+  pinned down. See [Physics and normalisation](#physics-and-normalisation).
+- **`--tag` without `--theta-tag` is silently a no-op.** See
+  [Acceptance cuts](#acceptance-cuts).
+- **σ_LL, A-dependent terms.** No source fixes them, so they are
+  unverified; read σ/σ_LL as a trend. See the "Open point" in
+  [Energy scan](#energy-scan).
+- **Optimistic histogram errors** in bins dominated by a few large
+  weights and in short runs with hard cuts. See
+  [Histograms](#histograms) ("Errors").
+- **No cap on event trials.** `--events N` draws points until N events
+  are kept, so a very small efficiency makes a long run. See
+  [Unweighted events](#unweighted-events).
+- **Negative |M|² from the stable backend**
+  ([issue #66](https://github.com/mkhellat/nikhef-form-lab/issues/66)).
+  With `--tmin 1` at `Ebeam = 15` negative points carry 7.8e-5 of σ
+  (about 1e-13 in the default run); peripp has none there. VEGAS
+  integrates them, so σ includes them; the events code drops them and
+  prints their share (see [Unweighted events](#unweighted-events)).
