@@ -59,6 +59,8 @@
  * against the leading-log sigma_LL (--ll, sigma_ll()).
  * "--hist FILE" also writes histograms (the course's boundaries.c
  * sets, see "Histograms" below); "make check-hist" gates them.
+ * "--events N" also writes N unweighted events (see "Unweighted
+ * events" below); "make check-events" gates them.
  *
  *   make -C 06-mc-multiperipheral/eemm check
  *   ./eemm_vegas [options] [stable|peripp|ieee|cdc] [Ebeam]
@@ -77,6 +79,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 EEMMINPUT eemminput;
 
@@ -137,6 +140,9 @@ enum { BE_STABLE = 0, BE_IEEE = 1, BE_CDC = 2, BE_PERIPP = 3 };
 #ifndef ITMAX_REF
 #define ITMAX_REF 10
 #endif
+
+/* Default output of --events (see "Unweighted events" below). */
+#define EV_FILE "eemm_events.txt"
 
 static const double me = 0.000511;
 static const double mmu = 0.105658;
@@ -962,11 +968,16 @@ static void usage(FILE *out, const char *prog)
 		"                |cos theta|) and write them to FILE as text\n"
 		"                tables (FILE '-' = stdout); off by default.\n"
 		"                Also prints self-checks (make check-hist)\n"
+		"  --events N    after the run, also write N unweighted\n"
+		"                events (hit-or-miss at the final VEGAS grid,\n"
+		"                own generator, sigma unchanged); off by\n"
+		"                default\n"
+		"  --events-file FILE  where they go, default %s\n"
 		"  --help        show this text\n"
 		"BACKEND and EBEAM may also be given positionally, as in\n"
 		"  %s peripp 150\n"
 		"and then override --backend and --ebeam.\n",
-		prog, REF_EBEAM, NCALLS_REF, ITMAX_REF, prog);
+		prog, REF_EBEAM, NCALLS_REF, ITMAX_REF, EV_FILE, prog);
 }
 
 /* Beginner note: strtod/strtol leave endptr at the first unread
@@ -1206,6 +1217,238 @@ static int hist_finish(FILE *out, const char *path)
 	return bad;
 }
 
+/*
+ * Unweighted events (--events N), off by default.
+ *
+ * VEGAS gives every point a weight w = f * wgt: points come with
+ * density 1/wgt, and w is how much of sigma one point stands for. A
+ * detector study wants events of equal weight instead, distributed
+ * like dsigma. Hit-or-miss does that: keep a point with probability
+ * w / w_max. The kept points then have density f / w_max, which is
+ * dsigma up to a constant, whatever density they were drawn from.
+ *
+ * Where the points come from. vegas() itself changes its grid after
+ * every iteration, so after the run we draw fresh points from the
+ * final grid with vegas_grid_point() (vegas.h). That grid is fixed,
+ * so every event comes from one density, and we can draw until
+ * exactly N events are kept. The draws come from ev_uniform() below,
+ * a separate generator; ranf is never touched, so sigma and every
+ * existing gate are bit for bit what they are without --events (and
+ * moderate_point()'s urand() stream is left alone too).
+ *
+ * w_max. Taken as the largest w among EV_PILOT pilot points from the
+ * same grid (pilot points are not used as events). Measured with the
+ * default VEGAS budget (issue #64): w_max is 19 times the mean w in
+ * the default run, 160 times with the paper's muon acceptance at
+ * Ebeam = 50, and 370 times with a 20 mrad double tag on top. So
+ * the efficiency (events per point) is 5.1e-2, 6.3e-3 and 2.7e-3,
+ * about 0.03, 0.1 and 0.3 ms of CPU per event.
+ *
+ * Overflow. A later point can have w > w_max (the pilot did not see
+ * the true maximum). Such a point is always kept, with weight
+ * w / w_max > 1 instead of 1. That keeps the sample exact: for every
+ * point, the expected weight it adds is w / w_max. The number of
+ * these events and the fraction of sigma they carry are printed and
+ * written to the header; if they are few and carry little, treating
+ * them as weight 1 would hardly matter, but we do not.
+ *
+ * Negative w. The stable matrix element can come out negative: about
+ * 1e-13 of sigma in the default run, but 8e-5 with --tmin 1 at
+ * Ebeam = 15 (peripp has none there). Hit-or-miss cannot keep a
+ * negative weight; those points are counted and dropped, and their
+ * share of sigma is printed.
+ */
+#define EV_PILOT 200000L
+#define EV_SEED 0x5EED0E7E115ULL
+
+static uint64_t ev_state = EV_SEED;
+
+/* splitmix64 (Steele, Lea, Flood 2014): small, fast, well mixed. */
+static double ev_uniform(void)
+{
+	uint64_t z = (ev_state += 0x9E3779B97F4A7C15ULL);
+
+	z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+	z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+	z ^= z >> 31;
+	return (z >> 11) * (1.0 / 9007199254740992.0);
+}
+
+struct ev_stats {
+	long ntry;		/* points drawn after the pilot */
+	long nev;		/* events kept */
+	long nover;		/* kept with w > w_max (weight w/w_max) */
+	long nneg;		/* w < 0, dropped */
+	double wmax;
+	double s1, s2;		/* sum of w, w^2 over the ntry points */
+	double sover;		/* sum of w over the overflow points */
+	double sneg;		/* sum of w over the negative points */
+	double spos;		/* sum of w over w > 0 */
+	double wev;		/* sum of event weights */
+	double maxev;		/* largest event weight */
+	double cpu;		/* seconds, pilot and generation */
+};
+
+static const char *const ev_label[4] = { "e-", "e+", "mu-", "mu+" };
+static const int ev_kinc2[4] = { 3, 5, 6, 7 };
+
+/* One event block; see the header written by ev_header(). */
+static void ev_write(FILE *out, long n, double weight)
+{
+	V4 p1, p2, p[4];
+	int k;
+
+	reconstruct(&p1, &p2, &p[0], &p[1], &p[2], &p[3]);
+	fprintf(out, "event %ld weight %.17g t1 %.17g t2 %.17g\n", n, weight,
+		extra.t1, extra.t2);
+	for (k = 0; k < 4; k++)
+		fprintf(out, "  %d %-3s % .16e % .16e % .16e % .16e\n",
+			ev_kinc2[k], ev_label[k], p[k].e[0], p[k].e[1],
+			p[k].e[2], p[k].e[3]);
+	fputc('\n', out);
+}
+
+static void ev_header(FILE *out, const struct ev_stats *e)
+{
+	double mean = e->s1 / e->ntry;
+	double err = sqrt((e->s2 / e->ntry - mean * mean) / e->ntry);
+
+	fprintf(out,
+		"# eemm_vegas --events: unweighted events for\n"
+		"#   e-(1) e+(2) -> e-(3) e+(5) mu-(6) mu+(7)\n"
+		"# Ebeam = %g GeV: beam e- (1) along +z, beam e+ (2) along -z,"
+		" backend=%s\n"
+		"# cuts: tmin=%g GeV^2 theta-tag=%g rad (%s) muon-acc=%s\n"
+		"# sigma = %.10g +- %.3g nb (VEGAS avgi and sd)\n"
+		"# sigma from the event trials = %.10g +- %.3g nb\n"
+		"# N = %ld events, sum of weights W = %.10g\n"
+		"# w_max = %.6e nb (largest f*wgt of %ld pilot points)\n"
+		"# trials = %ld, efficiency N/trials = %.4e\n"
+		"# overflow: %ld events had w > w_max and carry weight "
+		"w/w_max > 1\n"
+		"#   (largest %.4g); their points hold %.3e of sigma\n"
+		"# negative w: %ld points dropped, %.3e of sigma\n"
+		"#\n"
+		"# How to use: every event is a possible final state; an "
+		"event with\n"
+		"#   weight 1 counts once. The cross section inside any "
+		"selection is\n"
+		"#   sigma * (sum of weights of selected events) / W.\n"
+		"# Block format (one block per event, blank line after it):\n"
+		"#   event <n> weight <w> t1 <t1> t2 <t2>\n"
+		"#     3 e-  E px py pz\n"
+		"#     5 e+  E px py pz\n"
+		"#     6 mu- E px py pz\n"
+		"#     7 mu+ E px py pz\n"
+		"# Numbers are kinc2's particle labels. Momenta in GeV, lab "
+		"frame.\n"
+		"# t1 = (p1 - p3)^2 and t2 = (p2 - p5)^2 in GeV^2, as the "
+		"generator\n"
+		"#   computed them: |t| can be 1e-15 GeV^2, and (p1 - p3)^2 "
+		"from the\n"
+		"#   printed momenta would lose all its digits.\n\n",
+		ebeam, be_name(g_be), cut_tmin, cut_theta,
+		cut_theta > 0.0 ? tag_name(cut_tag) : "off",
+		cut_muon ? "paper" : "none", avgi, sd, mean, err, e->nev,
+		e->wev, e->wmax, EV_PILOT, e->ntry,
+		(double)e->nev / e->ntry, e->nover, e->maxev,
+		e->sover / e->spos, e->nneg, (0.0 - e->sneg) / e->spos);
+}
+
+/*
+ * Draw points at the final VEGAS grid until nev events are kept.
+ * Events go to a scratch file first, because the header needs the
+ * final counts; then header and events are copied to out.
+ */
+static int ev_generate(long nev, FILE *out, const char *path)
+{
+	struct ev_stats e = { 0 };
+	FILE *tmp = tmpfile();
+	clock_t c0 = clock();
+	double x[7], mean, err;
+	char buf[8192];
+	size_t n;
+	long k;
+
+	if (tmp == NULL) {
+		perror("tmpfile");
+		return 1;
+	}
+	for (k = 0; k < EV_PILOT; k++) {
+		double w = vegas_grid_point(x, 7, ev_uniform);
+
+		w *= feemm(x);
+		if (w > e.wmax)
+			e.wmax = w;
+	}
+	if (!(e.wmax > 0.0) || !isfinite(e.wmax)) {
+		fprintf(stderr, "FAIL: events: no positive weight in the "
+			"pilot\n");
+		return 1;
+	}
+	while (e.nev < nev) {
+		double w = vegas_grid_point(x, 7, ev_uniform);
+
+		w *= feemm(x);
+		e.ntry++;
+		e.s1 += w;
+		e.s2 += w * w;
+		if (w < 0.0) {
+			e.nneg++;
+			e.sneg += w;
+			continue;
+		}
+		if (!(w > 0.0))
+			continue;
+		e.spos += w;
+		if (w > e.wmax) {
+			double r = w / e.wmax;
+
+			e.nover++;
+			e.sover += w;
+			e.nev++;
+			e.wev += r;
+			e.maxev = fmax(e.maxev, r);
+			ev_write(tmp, e.nev, r);
+		} else if (ev_uniform() * e.wmax < w) {
+			e.nev++;
+			e.wev += 1.0;
+			e.maxev = fmax(e.maxev, 1.0);
+			ev_write(tmp, e.nev, 1.0);
+		}
+	}
+	e.cpu = (double)(clock() - c0) / CLOCKS_PER_SEC;
+	ev_header(out, &e);
+	rewind(tmp);
+	while ((n = fread(buf, 1, sizeof buf, tmp)) > 0)
+		fwrite(buf, 1, n, out);
+	if (ferror(tmp) || ferror(out) || fclose(out) != 0) {
+		fprintf(stderr, "FAIL: cannot write %s\n", path);
+		return 1;
+	}
+	fclose(tmp);
+
+	mean = e.s1 / e.ntry;
+	err = sqrt((e.s2 / e.ntry - mean * mean) / e.ntry);
+	printf("# events: %ld unweighted events -> %s\n", e.nev, path);
+	printf("# events: w_max=%.6e nb from %ld pilot points (max/mean "
+	       "%.4g)\n",
+	       e.wmax, EV_PILOT, e.wmax / mean);
+	printf("# events: trials=%ld efficiency=%.4e  cpu=%.3g s "
+	       "(%.3g ms per event)\n",
+	       e.ntry, (double)e.nev / e.ntry, e.cpu,
+	       1e3 * e.cpu / e.nev);
+	printf("# events: overflow %ld events (w > w_max, weight up to "
+	       "%.4g) hold %.3e of sigma\n",
+	       e.nover, e.maxev, e.sover / e.spos);
+	printf("# events: negative w %ld points dropped, %.3e of sigma\n",
+	       e.nneg, (0.0 - e.sneg) / e.spos);
+	printf("# events-sigma: trials %.8g +- %.3g nb  VEGAS %.8g +- %.3g "
+	       "nb  pull=%.2f\n",
+	       mean, err, avgi, sd, (mean - avgi) / sqrt(err * err + sd * sd));
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	static const struct option longopts[] = {
@@ -1222,6 +1465,8 @@ int main(int argc, char **argv)
 		{ "muon-acc", required_argument, NULL, 'm' },
 		{ "ll", no_argument, NULL, 'L' },
 		{ "hist", required_argument, NULL, 'H' },
+		{ "events", required_argument, NULL, 'v' },
+		{ "events-file", required_argument, NULL, 'f' },
 		{ "help", no_argument, NULL, 'h' },
 		{ NULL, 0, NULL, 0 }
 	};
@@ -1229,8 +1474,9 @@ int main(int argc, char **argv)
 	int itmax = ITMAX_REF;
 	int calls_set = 0, iters_set = 0, want_ll = 0, c;
 	double st, ie, cd, tol, acc = 1e-4, x;
-	const char *hist_path = NULL;
-	FILE *hist_out = NULL;
+	const char *hist_path = NULL, *ev_path = NULL;
+	FILE *hist_out = NULL, *ev_out = NULL;
+	long nev = 0;
 
 	while ((c = getopt_long(argc, argv, "", longopts, NULL)) != -1) {
 		switch (c) {
@@ -1301,6 +1547,16 @@ int main(int argc, char **argv)
 				return bad_value(argv[0], "--hist", optarg);
 			hist_path = optarg;
 			break;
+		case 'v':
+			if (!parse_long(optarg, &nev) || nev < 1)
+				return bad_value(argv[0], "--events", optarg);
+			break;
+		case 'f':
+			if (*optarg == '\0')
+				return bad_value(argv[0], "--events-file",
+						 optarg);
+			ev_path = optarg;
+			break;
 		case 'h':
 			usage(stdout, argv[0]);
 			return 0;
@@ -1335,7 +1591,21 @@ int main(int argc, char **argv)
 			argv[0]);
 		return 2;
 	}
-	/* Open the histogram file now, not after a long run. */
+	if (ev_path && !nev) {
+		fprintf(stderr, "%s: --events-file needs --events N\n",
+			argv[0]);
+		return 2;
+	}
+	/* Open the output files now, not after a long run. */
+	if (nev) {
+		if (ev_path == NULL)
+			ev_path = EV_FILE;
+		ev_out = fopen(ev_path, "w");
+		if (ev_out == NULL) {
+			perror(ev_path);
+			return 2;
+		}
+	}
 	if (hist_path) {
 		hist_out = strcmp(hist_path, "-") == 0 ? stdout
 						     : fopen(hist_path, "w");
@@ -1394,6 +1664,13 @@ int main(int argc, char **argv)
 	       chi2a, n_acc);
 	if (hist_path && hist_finish(hist_out, hist_path))
 		return 1;
+	/* After the run and the histograms: the VEGAS results are final. */
+	if (nev) {
+		if (seed)	/* a different --seed, different events */
+			ev_state = EV_SEED + (uint64_t)seed;
+		if (ev_generate(nev, ev_out, ev_path))
+			return 1;
+	}
 	/* One line for make check-scan: sqrt(s), sigma, sd, sigma_LL. */
 	if (want_ll)
 		printf("# ll sqrts=%.8g sigma=%.8g sd=%.3g sigma_LL=%.8g nb\n",
