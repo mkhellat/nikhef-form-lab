@@ -19,7 +19,9 @@
  *                 The bin error is the spread of the bin over
  *                 iterations 2..5; the plain sum (f*wgt)^2 error
  *                 ignores VEGAS's stratification and is printed only
- *                 as a loose upper bound.
+ *                 as a loose upper bound;
+*   grid-point,   sampling from the final grid with vegas_grid_point()
+*   grid-stream   (see test_grid_point below).
  * Pass: PASS: vegas_toy
  */
 #include "vegas.h"
@@ -261,6 +263,68 @@ static int test_hooks(void)
 	return bad;
 }
 
+/* ---- vegas_grid_point ---- */
+
+/* The test's own generator (xorshift64), never ranf. */
+static unsigned long long gp_state = 0x9E3779B97F4A7C15ULL;
+
+static double gp_uniform(void)
+{
+	gp_state ^= gp_state << 13;
+	gp_state ^= gp_state >> 7;
+	gp_state ^= gp_state << 17;
+	return (gp_state >> 11) * (1.0 / 9007199254740992.0);
+}
+
+/*
+ * grid-point   after a 2-D exp(x+y) run, the mean of f*wgt over
+ *              points from vegas_grid_point() is (e-1)^2 within 5
+ *              standard errors, every x lies in [0, 1], and the
+ *              variance per point is below plain uniform sampling's
+ *              (the grid has adapted);
+ * grid-stream  drawing those points leaves the ranf stream alone: the
+ *              next vegas() run is bit-identical to one without them.
+ */
+#define NGP 200000
+
+static int test_grid_point(void)
+{
+	double off[3], after[3], s1 = 0.0, s2 = 0.0, mean, var, err, x[2];
+	double e1 = exp(1.0) - 1.0, exact = e1 * e1;
+	double var_flat = pow(0.5 * (exp(2.0) - 1.0), 2) - exact * exact;
+	int bad = 0, outside = 0;
+	long k;
+
+	run(f_exp2, 2, NULL);
+	off[0] = avgi, off[1] = sd, off[2] = chi2a;
+	for (k = 0; k < NGP; k++) {
+		double g = vegas_grid_point(x, 2, gp_uniform);
+
+		if (!(x[0] >= 0.0 && x[0] <= 1.0 && x[1] >= 0.0 &&
+		      x[1] <= 1.0))
+			outside++;
+		g *= exp(x[0] + x[1]);
+		s1 += g;
+		s2 += g * g;
+	}
+	mean = s1 / NGP;
+	var = s2 / NGP - mean * mean;
+	err = sqrt(var / NGP);
+	printf("# grid-point  mean f*wgt=%.8g +- %.2g  exact=%.8g  "
+	       "(%.2f sd)  var %.3g (uniform %.3g)  outside %d\n",
+	       mean, err, exact, (mean - exact) / err, var, var_flat,
+	       outside);
+	if (!(fabs(mean - exact) < 5.0 * err) || !(var < var_flat) ||
+	    outside) {
+		fprintf(stderr, "FAIL: grid-point\n");
+		bad = 1;
+	}
+	run(f_exp2, 2, NULL);
+	after[0] = avgi, after[1] = sd, after[2] = chi2a;
+	bad |= same("grid-stream", off, after);
+	return bad;
+}
+
 int main(void)
 {
 	int bad = 0;
@@ -272,6 +336,7 @@ int main(void)
 	bad |= check("exp2", (exp(1.0) - 1.0) * (exp(1.0) - 1.0), 1e-3);
 
 	bad |= test_hooks();
+	bad |= test_grid_point();
 
 	if (bad)
 		return 1;
