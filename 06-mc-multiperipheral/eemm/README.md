@@ -49,7 +49,9 @@ make -C 06-mc-multiperipheral/eemm check
 The positional form (`BACKEND [EBEAM]`) still works and overrides
 `--backend` and `--ebeam`. Other options: `--calls N`, `--iters N`,
 `--acc X`, `--ll` (also print the leading-log σ, see "Energy scan"),
-and `--hist FILE` (write histograms, `-` for stdout; see "Histograms").
+`--hist FILE` (write histograms, `-` for stdout; see "Histograms"),
+and `--events N` with `--events-file FILE` (unweighted events; see
+"Unweighted events").
 `--seed N` (1 to 2147483562; 0 is rejected) seeds the
 `kinc2` `ranf` once before `vegas`, so the stream is reproducible.
 Without `--seed` the fixed default stream is used and the `make check`
@@ -119,9 +121,9 @@ says "at least one", but at `Ebeam` 50 we get `any` = 93.4 pb and
 87.7 pb, while `any` is 13 sd off. The paper's rows are disjoint.
 
 CTest runs only the uncut `eemm_vegas` gates. The Makefile targets
-`check-cuts`, `check-scan` and `check-hist` are not in CTest; the weekly
-CI (`.github/workflows/cmake-multiplatform.yml`, job `makefile-checks`)
-runs `make check`, `check-cuts`, `check-scan` and `check-hist`.
+`check-cuts`, `check-scan`, `check-hist` and `check-events` are not in
+CTest; the weekly CI (`.github/workflows/cmake-multiplatform.yml`, job
+`makefile-checks`) runs `make check` and all four.
 
 ## Energy scan
 
@@ -257,3 +259,58 @@ the μ⁻ at |cos θ| > 0.95, outside the paper's detector.
 
 The x0 … x6 histograms are printed but not gated: gamgam's mappings
 flatten x3, x5 and x6 (max/min about 1.2 to 1.4) but not x0, x1, x4.
+
+## Unweighted events
+
+`./eemm_vegas --events N [--events-file FILE]` writes N unweighted
+events (default file `eemm_events.txt`) after the normal VEGAS run.
+Without `--events` nothing changes.
+
+**How.** VEGAS first adapts its grid as usual. Then points are drawn
+from the final grid with `vegas_grid_point()` (`vegas/README.md`) and
+an independent generator (splitmix64, seeded by a constant plus
+`--seed`), so the VEGAS stream and every gate above are untouched.
+A pilot of 200 000 points sets w_max, the largest f·wgt seen; pilot
+points are never used as events. Each later point is accepted with
+probability w/w_max (hit-or-miss). A point with w > w_max is kept with
+weight w/w_max > 1, so the sample stays exactly unbiased; how many
+there are and their share of σ are printed. Points where the stable
+matrix element is negative are dropped and their share reported.
+
+**Is it fast enough?** Yes, because the mappings already flatten the
+weights. Measured on the final iteration (efficiency = ⟨w⟩/w_max):
+
+| configuration | efficiency | time per event |
+|---|---|---|
+| default, Ebeam 15, no cuts | about 5e-2 | about 0.03 ms |
+| Ebeam 50, paper muon acceptance | about 6e-3 | about 0.1 ms |
+| + double tag at 20 mrad | about 3e-3 to 9e-4 | about 0.3 to 0.8 ms |
+
+**File format.** A `#` header gives σ (from VEGAS and from the trials),
+N, the sum of weights, w_max, trials, efficiency, overflow and the
+negative-weight share. Then one block per event:
+
+```
+event n weight w t1 T1 t2 T2
+3 e-  E px py pz
+5 e+  E px py pz
+6 mu- E px py pz
+7 mu+ E px py pz
+```
+
+in GeV, with kinc2's particle numbers. t1 and t2 are printed from the
+generator, because recomputing them from the momenta loses all digits
+when |t| is near 1e-15 GeV².
+
+`make -C 06-mc-multiperipheral/eemm check-events` (about 15 s) checks
+10 000 default events and 2000 with the paper's double tag:
+
+- momentum conservation (worst 8e-13 of √s) and on-shell masses
+  (3e-14), and that every event passes the active cuts;
+- the events' log10(−t1), log10(−t2) and muon |cos θ| agree with the
+  weighted `--hist` histograms of the same run (χ²/ndf 0.87, 0.56,
+  0.79; bound 2);
+- negative controls: a 20% tilt of the cos θ comparison, and uncut
+  events tested against the paper's cuts, must both fail;
+- σ from the trials agrees with VEGAS (pull −1.4); σ is unchanged by
+  `--events`; and the same seed gives an identical file.
