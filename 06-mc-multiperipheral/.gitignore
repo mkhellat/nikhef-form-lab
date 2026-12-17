@@ -18,6 +18,11 @@ cdc_fp/test_cdc_fp
 eemm/eemm_vegas
 eemm/eemm_hist.txt
 eemm/eemm_hist.log
+eemm/eemm_events.txt
+eemm/eemm_events.log
+eemm/eemm_events_hist.txt
+eemm/eemm_events_cut.txt
+eemm/eemm_events_cut.txt.2
 kinc2-driver/digit_loss_eemm_cdc
 me/compare_naive_cdc
 vegas/test_vegas_toy
