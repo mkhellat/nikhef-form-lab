@@ -291,3 +291,29 @@ reloop:
 	if ((it < itmax) && (fabs(accuracy) < fabs(sd / avgi)))
 		goto reiterate;
 }
+
+/*
+ * One point from the grid of the last vegas() call (see vegas.h).
+ * Same mapping as in vegas() above with ng = 1 (no hypercubes): a
+ * uniform r in [0, nd) picks grid bin ia = (int)r, and x moves
+ * linearly across that bin. The bin has width xo and is picked with
+ * probability 1/nd, so the density of x is 1 / (xo * nd) per axis.
+ * ndo is nd of the last call; xl = 0 and xu = 1 there.
+ */
+double vegas_grid_point(double *x, int dimension, double (*uniform)(void))
+{
+	double wgt = 1.0, r, xo, lo;
+	int j, ia;
+
+	for (j = 0; j < dimension; j++) {
+		r = uniform() * ndo;
+		ia = r;
+		if (ia >= ndo)		/* uniform() rounded up to 1 */
+			ia = ndo - 1;
+		lo = ia > 0 ? xi[ia - 1][j] : 0.0;
+		xo = xi[ia][j] - lo;
+		x[j] = lo + (r - ia) * xo;
+		wgt *= xo * ndo;
+	}
+	return wgt;
+}

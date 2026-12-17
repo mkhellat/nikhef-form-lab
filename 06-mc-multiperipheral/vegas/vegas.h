@@ -116,4 +116,26 @@ struct vegas_hooks {
 /* Install hooks (copied), or turn them all off with NULL. */
 void vegas_set_hooks(const struct vegas_hooks *hooks);
 
+/*
+ * Sample from the grid that the last vegas() call left behind.
+ *
+ * vegas() refines its grid after every iteration, the last one too,
+ * and keeps it when it returns. vegas_grid_point() draws one point x
+ * from that grid and returns its weight wgt, so that for any f
+ *
+ *	the mean of f(x) * wgt over many points = integral of f
+ *
+ * (plain importance sampling: the density of x is 1 / wgt; there are
+ * no hypercubes here). The grid does not change, so all points come
+ * from one fixed density; that is what an event generator needs.
+ *
+ *	uniform    the caller's generator, values in [0, 1). It is never
+ *	           ranf: vegas_grid_point() draws nothing from ranf, so a
+ *	           later vegas() run sees the same stream as without it.
+ *	dimension  must be the dimension of the last vegas() call.
+ *
+ * Call it only after vegas(); it reads the grid and changes nothing.
+ */
+double vegas_grid_point(double *x, int dimension, double (*uniform)(void));
+
 #endif

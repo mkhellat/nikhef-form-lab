@@ -120,6 +120,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: make -C eemm check-hist
 
+      # Unweighted events: kinematics, cuts, shapes vs --hist.  ~15 s.
+      - name: eemm make check-events
+        if: ${{ !cancelled() }}
+        run: make -C eemm check-events
+
       # gamgam/peripp, digit-loss and CDC-60 gates via the Makefile.  ~46 s.
       - name: kinc2-driver make check
         if: ${{ !cancelled() }}
