@@ -57,3 +57,18 @@ again and require bit-identical `avgi`, `sd`, `chi2a`. They check that
 sums to `ti`. They also fill a 10-bin histogram of `f(x) = 2x` from
 the last iteration and compare it with the exact bin integrals
 `(2i+1)/100`.
+
+## Sampling the final grid
+
+`vegas_grid_point(x, dim, uniform)` draws one point from the grid the
+last `vegas()` call ended with and returns its weight `wgt`, so that
+`f(x) * wgt` averages to the integral (plain importance sampling,
+density `1/wgt`). It uses the caller's `uniform()` generator, never
+`ranf`, and only reads the grid, so a later `vegas()` run is
+unchanged. A driver uses it to make unweighted events after `vegas()`
+has adapted (see `eemm/README.md`, "Unweighted events").
+
+Two more toy tests: `grid-point` checks that the mean of `f * wgt`
+for `exp(x+y)` matches `(e-1)^2` within errors (variance 0.23 against
+1.49 for uniform sampling); `grid-stream` checks that the next
+`vegas()` run is bit-identical.
