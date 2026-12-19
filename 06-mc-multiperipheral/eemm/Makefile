@@ -316,8 +316,14 @@ check-events: eemm_vegas
 		echo "PASS: events-deterministic"; \
 	else echo "FAIL: events-deterministic"; exit 1; fi
 
+# Headers eemm_vegas.c and the me/ sources include, so that editing one
+# (e.g. the M_ij of eval_mij.h) rebuilds eemm_vegas.
+EEMM_HDR = $(NUM)/eval_mij.h $(NUM)/eval_stable_35.h \
+	$(NUM)/eval_naive_poly.h $(ME)/eval_naive_cdc.h $(CDC)/cdc_fp.h
+
 eemm_vegas: eemm_vegas.c $(VEGAS)/vegas.c $(VEGAS)/vegas.h $(CDC)/cdc_fp.c \
-		$(ME)/eval_naive_cdc.c $(ME)/dressed_naive_cdc.c $(KINC2_SRC)
+		$(ME)/eval_naive_cdc.c $(ME)/dressed_naive_cdc.c $(KINC2_SRC) \
+		$(EEMM_HDR)
 	$(CC) $(CFLAGS) -I$(KINC2) -I$(NUM) -I$(CDC) -I$(ME) -I$(VEGAS) -o $@ \
 		eemm_vegas.c $(VEGAS)/vegas.c $(CDC)/cdc_fp.c \
 		$(ME)/eval_naive_cdc.c $(ME)/dressed_naive_cdc.c \

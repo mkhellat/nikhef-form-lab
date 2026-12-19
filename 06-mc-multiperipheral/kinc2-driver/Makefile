@@ -17,6 +17,12 @@ KINC2_COMMON = \
 	$(KINC2)/iipow.c \
 	$(KINC2)/ranf.c
 
+# numeric/ and me/ headers the eemm drivers include, so that editing one
+# (e.g. the M_ij of eval_mij.h) rebuilds them.
+MIJ_HDR = $(NUMERIC)/eval_mij.h $(NUMERIC)/eval_stable_35.h
+POLY_HDR = $(NUMERIC)/eval_naive_poly.h
+CDC_HDR = $(ME)/eval_naive_cdc.h $(CDC)/cdc_fp.h
+
 .PHONY: all check check-eemm digit-loss-eemm mc-digit-loss-eemm \
 	digit-loss-eemm-cdc clean \
 	scan_pi0_scaling check_gram_minors mc_xsec_s_scan \
@@ -38,23 +44,27 @@ mc-digit-loss-eemm: mc_digit_loss_eemm_gamgam
 digit-loss-eemm-cdc: digit_loss_eemm_cdc
 	./digit_loss_eemm_cdc
 
-check_eemm_gamgam: check_eemm_gamgam.c $(KINC2_COMMON) $(KINC2)/gamgam.c $(KINC2)/peripp.c
+check_eemm_gamgam: check_eemm_gamgam.c $(KINC2_COMMON) $(KINC2)/gamgam.c $(KINC2)/peripp.c \
+		$(MIJ_HDR)
 	$(CC) $(CFLAGS) -I$(KINC2) -I$(NUMERIC) -o $@ \
 		check_eemm_gamgam.c $(KINC2_COMMON) \
 		$(KINC2)/gamgam.c $(KINC2)/peripp.c -lm
 
-digit_loss_eemm_gamgam: digit_loss_eemm_gamgam.c $(KINC2_COMMON) $(KINC2)/gamgam.c
+digit_loss_eemm_gamgam: digit_loss_eemm_gamgam.c $(KINC2_COMMON) $(KINC2)/gamgam.c \
+		$(MIJ_HDR) $(POLY_HDR)
 	$(CC) $(CFLAGS) -O2 -I$(KINC2) -I$(NUMERIC) -o $@ \
 		digit_loss_eemm_gamgam.c $(KINC2_COMMON) \
 		$(KINC2)/gamgam.c -lm
 
-mc_digit_loss_eemm_gamgam: mc_digit_loss_eemm_gamgam.c $(KINC2_COMMON) $(KINC2)/gamgam.c
+mc_digit_loss_eemm_gamgam: mc_digit_loss_eemm_gamgam.c $(KINC2_COMMON) $(KINC2)/gamgam.c \
+		$(MIJ_HDR) $(POLY_HDR)
 	$(CC) $(CFLAGS) -O2 -I$(KINC2) -I$(NUMERIC) -o $@ \
 		mc_digit_loss_eemm_gamgam.c $(KINC2_COMMON) \
 		$(KINC2)/gamgam.c -lm
 
 digit_loss_eemm_cdc: digit_loss_eemm_cdc.c $(KINC2_COMMON) $(KINC2)/gamgam.c \
-		$(CDC)/cdc_fp.c $(ME)/eval_naive_cdc.c $(ME)/dressed_naive_cdc.c
+		$(CDC)/cdc_fp.c $(ME)/eval_naive_cdc.c $(ME)/dressed_naive_cdc.c \
+		$(MIJ_HDR) $(POLY_HDR) $(CDC_HDR)
 	$(CC) $(CFLAGS) -O2 -I$(KINC2) -I$(NUMERIC) -I$(CDC) -I$(ME) -o $@ \
 		digit_loss_eemm_cdc.c $(KINC2_COMMON) $(KINC2)/gamgam.c \
 		$(CDC)/cdc_fp.c $(ME)/eval_naive_cdc.c $(ME)/dressed_naive_cdc.c -lm
