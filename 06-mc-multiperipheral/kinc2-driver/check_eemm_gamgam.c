@@ -13,14 +13,14 @@
 	     tᵢ = qᵢ² vs extra.t1/t2 (absolute+relative tolerance —
 	     near-real-photon points cancel in p1−p3).
 	  3. Evaluate peripp(0,0) and require finite, non-negative.
-	  4. On soft multiperipheral samples (|t₁|,|t₂| < 1 GeV²),
+	  4. On every accepted point, soft and hard |t| alike,
 	     compare peripp to ¼ ΣMᵢⱼ/(t₁ t₂ B)² from
-	     numeric/eval_mij.h. Hard-|t| points are *not* used for
-	     that compare. The exclusion was first blamed on lost
-	     digits; the real cause of the hard-|t| disagreement was a
-	     sign error in the (Q·q1)² εε term of M12/M21, fixed in
-	     issue #66. With the fix, all 4000 points (hard ones too)
-	     agree to 1.7e-4, so the exclusion is no longer needed.
+	     numeric/eval_mij.h (relative tolerance 1e-3). Hard-|t|
+	     points were once excluded, blamed on lost digits; the
+	     real cause was a sign error in the (Q·q1)² εε term of
+	     M12/M21, fixed in issue #66 (all points now agree to
+	     1.7e-4). With the old sign 91 of 4000 points fail, so
+	     this gate now guards against #66 coming back (#70).
 
 	Build (from this directory, kinc2-driver/):
 		make check-eemm
@@ -37,8 +37,8 @@
 #ifndef N_TRIALS
 #define N_TRIALS 4000
 #endif
-#ifndef N_SOFT_NEED
-#define N_SOFT_NEED 40
+#ifndef N_CMP_NEED
+#define N_CMP_NEED 40
 #endif
 
 EEMMINPUT eemminput;
@@ -124,19 +124,14 @@ static int t_match(double t_code, double t_vec)
 	return abserr <= 1e-8 + 1e-3 * scale;
 }
 
-static int soft_t(double t1, double t2)
-{
-	return fabs(t1) < 1.0 && fabs(t2) < 1.0;
-}
-
 int main(void)
 {
 	double rannums[7];
 	int n_ok = 0, n_kin_fail = 0, n_mass_fail = 0, n_cons_fail = 0;
 	int n_t_fail = 0, n_peripp_bad = 0;
-	int n_soft = 0, n_soft_fail = 0;
+	int n_cmp = 0, n_cmp_fail = 0;
 	int i;
-	double max_cons = 0.0, max_soft_rel = 0.0;
+	double max_cons = 0.0, max_cmp_rel = 0.0;
 
 	eemminput.me = me;
 	eemminput.mu = mmu;
@@ -208,24 +203,21 @@ int main(void)
 
 		n_ok++;
 
-		if (soft_t(t1, t2)) {
-			Bcode = civita.bb;
-			sumM = eval_M11(&q1, &q2, &Q, mmu) +
-			       eval_M12(&q1, &q2, &Q, &p2, mmu) +
-			       eval_M21(&q1, &q2, &Q, &p1, mmu) +
-			       eval_M22(&q1, &q2, &Q, &p1, &p2);
-			pred = 0.25 * sumM /
-			       (t1 * t2 * Bcode * t1 * t2 * Bcode);
-			n_soft++;
-			if (!isfinite(pred) || fabs(Bcode) < 1e-30) {
-				n_soft_fail++;
-			} else {
-				rel = fabs(pred - per) / fmax(fabs(per), 1e-300);
-				if (rel > max_soft_rel)
-					max_soft_rel = rel;
-				if (rel > 1e-3)
-					n_soft_fail++;
-			}
+		Bcode = civita.bb;
+		sumM = eval_M11(&q1, &q2, &Q, mmu) +
+		       eval_M12(&q1, &q2, &Q, &p2, mmu) +
+		       eval_M21(&q1, &q2, &Q, &p1, mmu) +
+		       eval_M22(&q1, &q2, &Q, &p1, &p2);
+		pred = 0.25 * sumM / (t1 * t2 * Bcode * t1 * t2 * Bcode);
+		n_cmp++;
+		if (!isfinite(pred) || fabs(Bcode) < 1e-30) {
+			n_cmp_fail++;
+		} else {
+			rel = fabs(pred - per) / fmax(fabs(per), 1e-300);
+			if (rel > max_cmp_rel)
+				max_cmp_rel = rel;
+			if (rel > 1e-3)
+				n_cmp_fail++;
 		}
 	}
 
@@ -234,8 +226,8 @@ int main(void)
 	       n_ok, n_kin_fail, n_mass_fail, n_cons_fail, n_t_fail,
 	       n_peripp_bad);
 	printf("max_|p_in-p_out|=%.3e\n", max_cons);
-	printf("soft_|t|<1: n=%d fail=%d max_rel(peripp vs Mij)=%.3e\n", n_soft,
-	       n_soft_fail, max_soft_rel);
+	printf("all |t|: n=%d fail=%d max_rel(peripp vs Mij)=%.3e\n", n_cmp,
+	       n_cmp_fail, max_cmp_rel);
 
 	if (n_ok < 100) {
 		fprintf(stderr, "FAIL: too few accepted points (%d)\n", n_ok);
@@ -248,11 +240,11 @@ int main(void)
 			n_mass_fail, n_cons_fail, n_t_fail, n_peripp_bad);
 		return 1;
 	}
-	if (n_soft < N_SOFT_NEED || n_soft_fail > 0) {
+	if (n_cmp < N_CMP_NEED || n_cmp_fail > 0) {
 		fprintf(stderr,
-			"FAIL: soft peripp vs ΣMij "
-			"(soft=%d need=%d fail=%d)\n",
-			n_soft, N_SOFT_NEED, n_soft_fail);
+			"FAIL: peripp vs ΣMij "
+			"(n=%d need=%d fail=%d)\n",
+			n_cmp, N_CMP_NEED, n_cmp_fail);
 		return 1;
 	}
 
