@@ -142,7 +142,7 @@ Each target builds `eemm_vegas` first. Run one with
 | `check-cuts` | paper Tables 1, 2; 3 self-checks (7) | 12 s | no | yes |
 | `check-scan` | archive run and energy scan (5) | 20 s | no | yes |
 | `check-hist` | histogram sums, errors, symmetry (10) | 10 s | no | yes |
-| `check-events` | event momenta, cuts, σ, stream (24) | 15 s | no | yes |
+| `check-events` | event momenta, cuts, σ, stream (24) | 20 s | no | yes |
 
 "CI" is the weekly workflow. The number in brackets is the number of
 `PASS` lines.
@@ -386,7 +386,7 @@ in GeV, with kinc2's particle numbers. t1 and t2 are printed from the
 generator, because recomputing them from the momenta loses all digits
 when |t| is near 1e-15 GeV².
 
-`make -C 06-mc-multiperipheral/eemm check-events` (about 15 s) checks
+`make -C 06-mc-multiperipheral/eemm check-events` (about 20 s) checks
 10 000 default events and 2000 with the paper's double tag:
 
 - momentum conservation (worst 5e-13 of √s) and on-shell masses

@@ -116,7 +116,8 @@ This directory's `kinc2/` subset vendors the $\pi^0$ ($2\to3$) path
 `kinc2-driver/check_eemm_gamgam.c`. The algebraic (III.5)/(III.11) layer
 is still checked in Python/C (`scripts/mumu_*`, `numeric/eval_*.h`);
 `peripp` is the paper's own multiperipheral $|M|^2$ evaluator that the
-2→4 gate compares against $\sum M_{ij}$ on soft samples.
+2→4 gate compares against $\sum M_{ij}$ on all samples (soft and hard
+$|t|$ since issue #66).
 
 Checked directly against the separate, un-vendored `kinc.tar.gz` archive (a
 different, simpler bundle than `kinc2.tar.gz`, extracted read-only to
