@@ -49,7 +49,10 @@ Levi-Civita-stabilized route~(3.5); symbolic identity of the two;
 IEEE double digit-loss of the naive 98-term poly against long double
 and against~(3.5); and the electron-dressed~(III.11) layer
 ($\sum M_{ij}\equiv L\otimes L$, including FORM transcription and a
-\texttt{gamgam}/\texttt{peripp} gate).
+\texttt{gamgam}/\texttt{peripp} gate). Erratum (issue~\#66): the
+first~(III.11) check sampled only $|q^2|\le0.1\,\mathrm{GeV}^2$ and
+missed a sign error in $M_{12}$/$M_{21}$; it is fixed and now also
+gated at hard $|q^2|$ (Section~\ref{sec:M11-check}).
 
 Limitation (not a revision of Vermaseren): for free photon polarizations
 on the subprocess poly alone, catastrophic double/long-double loss tracks
@@ -563,9 +566,33 @@ $2p_i{\cdot}q_i=q_i^2$. Transcription details, the three-index $\varepsilon$
 sign convention in $M_{12}$/$M_{21}$, and the $M_{22}$ bilinear index
 order are in Appendix~\ref{app:verify}.
 \begin{verbatim}
-python3 scripts/mumu_mij_check.py   # must print PASS: M_ij/B^2 ...
+python3 scripts/mumu_mij_check.py   # must print two PASS: M_ij/B^2 ...
 \end{verbatim}
-This closes the electron-dressed~(III.11) layer against the naive poly.
+With the correction below, this closes the electron-dressed~(III.11)
+layer against the naive poly, at soft and at hard $|q^2|$.
+
+\paragraph{Erratum (issue~\#66, December 2026).}
+An earlier version of this section called the~(III.11) layer closed on
+the strength of 30 samples with $|q_i^2|$ between $0.003$ and
+$0.1\,\mathrm{GeV}^2$. There the
+$(Q{\cdot}q_1)^2\,\varepsilon^{p_2 q_2\mu\nu}\varepsilon_{p_2 q_2\mu\nu}$
+term of $M_{12}$ (and its $M_{21}$ swap) is suppressed like $q^4$, and
+its sign was wrong in all three transcriptions: the C evaluator
+\texttt{numeric/eval\_mij.h}, the Python reference, and
+\texttt{form/mumu\_mij.frm}. The error surfaced in the VEGAS driver
+(\texttt{eemm}) at hard $|t|$, where the stable backend returned
+negative $|\mathcal M|^2$ and disagreed with \texttt{peripp} and with
+the naive L$\otimes$L Hessian by up to a factor~$\sim60$. The sign is
+fixed (PR~\#69; the corrected $M_{12}$ is~\eqref{eq:M12} in
+Appendix~\ref{app:verify}). The script now also gates 30 hard samples
+with $|q_i^2|$ from $1$ to $100\,\mathrm{GeV}^2$, which the old sign
+fails ($M_{12}$ relative error $3\times10^{-3}$ on the first failing
+sample), and the \texttt{gamgam}/\texttt{peripp} gate
+\texttt{check\_eemm\_gamgam} now compares every point instead of only
+$|t_1|,|t_2|<1\,\mathrm{GeV}^2$ (the old sign fails 91 of 4000).
+Nothing else in Sections~\ref{sec:numerics}--\ref{sec:vegas-cdc}
+changes: their soft-$|t|$ digit tables are unaffected to the printed
+digits.
 
 \subsection{What is not yet claimed}
 \label{sec:form-not-claimed}
@@ -577,7 +604,12 @@ toolkit (\texttt{mumu\_schouten\_c1.frm}), the load-bearing reductions
 (C.4)/(C.8)/(C.9)/(C.13)/(C.14)
 (\texttt{mumu\_schouten\_c2\_c14.frm}; \texttt{make -C form appC}), and
 \texttt{mumu\_mij.frm} (\texttt{make -C form mij}; all four
-$\mathrm{Diff}M_{ij}=0$). Sections~\ref{sec:numerics}--\ref{sec:mc}
+$\mathrm{Diff}M_{ij}=0$). That FORM gate compares two transcriptions
+of the same printed formula with each other; it cannot detect a sign
+error shared by both forms, which is how the $M_{12}$/$M_{21}$ error of
+issue~\#66 passed it. Correctness of the~$M_{ij}$ against the naive
+trace rests on the numerical gate of Section~\ref{sec:M11-check}.
+Sections~\ref{sec:numerics}--\ref{sec:mc}
 compare the naive poly to a C evaluator of~(3.5); $\sum M_{ij}/B^2$ is
 gated by \texttt{make -C numeric check} / \texttt{make -C numeric mij}.
 
@@ -930,7 +962,8 @@ the one's-complement characteristic. The integral itself was not run
 under NOS or COMPASS.
 
 The algebraic and tooling layers around that finding are closed:
-naive$\equiv$(3.5); $\sum_{ij}M_{ij}\equiv L\otimes L$; C evaluators in
+naive$\equiv$(3.5); $\sum_{ij}M_{ij}\equiv L\otimes L$ (soft and hard
+$|q^2|$, after the issue~\#66 sign fix); C evaluators in
 the digit-loss / MC drivers; FORM App-C and $M_{ij}$ transcription;
 \texttt{gamgam}/\texttt{peripp} kinematics gate, the VEGAS \texttt{eemm}
 driver, and the CDC-60 soft-float gate.
@@ -1218,6 +1251,10 @@ each $L_{W_1}$). Samples use massless $p_i$ with $2p_i{\cdot}q_i=q_i^2$.
     $B\bigl(\texttt{eps3sq}(p_2,q_2,q1)+\texttt{eps3sq}(p_2,q_2,Q)\bigr)$
     (and the $M_{21}$ swap). The mix bilinears are
     $\varepsilon^{p_2 q_2\mu\nu}\varepsilon_{q_1 Q\mu\nu}$ as printed.
+    The $(Q{\cdot}q_1)^2\,\varepsilon^{p_2 q_2\mu\nu}
+    \varepsilon_{p_2 q_2\mu\nu}$ term enters with the sign
+    of~\eqref{eq:M12}; the opposite sign, used until issue~\#66,
+    passes the soft samples and fails the hard ones.
   \item $M_{22}$: overall $512$ times the brace on p.~356. The
     $\tfrac18\mathrm{Tr}_{11}(\varepsilon^{p_2 q_2}\varepsilon_{q_1 Q})^2$
     terms contract the \emph{second} pair against $(q_1,Q)$ or $(q_2,Q)$,
@@ -1226,12 +1263,34 @@ each $L_{W_1}$). Samples use massless $p_i$ with $2p_i{\cdot}q_i=q_i^2$.
 \end{itemize}
 
 PASS gate: relative error $<10^{-5}$ ($M_{11}$) / $<10^{-4}$ (other
-corners and full sum) on 30 random multiperipheral samples. Observed
-worst relative errors:
+corners and full sum) on two sets of 30 samples, each with its own
+\texttt{PASS} line: soft multiperipheral samples
+($|q_i^2|$ from $0.003$ to $0.1\,\mathrm{GeV}^2$) and, since
+issue~\#66, hard samples ($|q_i^2|$ from $1$ to
+$100\,\mathrm{GeV}^2$). Observed worst relative errors, soft:
 $M_{11}\sim2\times10^{-7}$,
 $M_{12}/M_{21}\sim5\times10^{-7}$,
 $M_{22}\sim2\times10^{-5}$,
-full $\sim2\times10^{-5}$ (finite-difference Hessian).
+full $\sim2\times10^{-5}$ (finite-difference Hessian); hard: all
+corners below $3\times10^{-10}$.
+
+\begin{equation}
+\begin{aligned}
+  M_{12}
+  &= 128\,q_1^2\Big\{
+       B\big[\texttt{eps3sq}(p_2,q_2,q_1)+\texttt{eps3sq}(p_2,q_2,Q)\big] \\
+  &\qquad
+       + (q_1^2+2m^2)\Big[(Q{\cdot}q_1)^2\,
+           \varepsilon^{p_2 q_2\mu\nu}\varepsilon_{p_2 q_2\mu\nu}
+         - \tfrac12\big(\varepsilon^{p_2 q_2\mu\nu}
+           \varepsilon_{q_1 Q\mu\nu}\big)^2\Big]
+     \Big\},
+\end{aligned}
+\label{eq:M12}
+\end{equation}
+with the $\varepsilon\varepsilon$ contractions reduced
+by~\eqref{eq:biline-id}; $M_{21}$ follows by
+$(q_1,p_1)\leftrightarrow(q_2,p_2)$ with $(Q{\cdot}q_1)^2$ kept.
 
 \begin{equation}
 \begin{aligned}
@@ -1268,7 +1327,7 @@ naive $\equiv$(3.5)
   & prints \texttt{PASS: naive = (3.5)...} \\
 $\sum M_{ij}\equiv L\otimes L$
   & \texttt{python3 mumu\_mij\_check.py}
-  & prints \texttt{PASS: M\_ij/B\^2...} \\
+  & two \texttt{PASS: M\_ij/B\^2...} (soft, hard) \\
 digit-loss ray
   & \texttt{make -C numeric run}
   & naive digits fall;~(3.5) keeps falling in $|S|$ \\
