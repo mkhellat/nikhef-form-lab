@@ -59,10 +59,12 @@ Local DiffM11 = M11lc - M11poly;
 * ----- M12 -----
 * Python: t1 = eps3sq(p2,q2,q1)+eps3sq(p2,q2,Q) = -Eps3A-Eps3B
 *         biline = -BilFORM
+* The (Q.q1)^2 term is +BilAA = -(Python biline): the opposite sign
+* failed against the naive trace at hard |q^2| (issue #66).
 Local M12lc =
   128*q1.q1*(
     B*(-Eps3A-Eps3B)
-    - (q1.q1+2*m^2)*( (Q.q1)^2*(-BilAA) + (1/2)*BilAQ*BilAQ )
+    - (q1.q1+2*m^2)*( (Q.q1)^2*BilAA + (1/2)*BilAQ*BilAQ )
   );
 
 * Poly: eps3sq = -det; biline = -2*((a.c)(b.d)-(a.d)(b.c))
@@ -81,7 +83,7 @@ Local BilAQpy = -2*(q1.p2*q2.Q - q1.q2*p2.Q);
 Local M12poly =
   128*q1.q1*(
     B*(Eps3sqA+Eps3sqB)
-    - (q1.q1+2*m^2)*( (Q.q1)^2*BilAApy + (1/2)*BilAQpy*BilAQpy )
+    - (q1.q1+2*m^2)*( -(Q.q1)^2*BilAApy + (1/2)*BilAQpy*BilAQpy )
   );
 .sort
 Local DiffM12 = M12lc - M12poly;
@@ -91,7 +93,7 @@ Local DiffM12 = M12lc - M12poly;
 Local M21lc =
   128*q2.q2*(
     B*(-Eps3C-Eps3D)
-    - (q2.q2+2*m^2)*( (Q.q1)^2*(-BilBB) + (1/2)*BilBQ*BilBQ )
+    - (q2.q2+2*m^2)*( (Q.q1)^2*BilBB + (1/2)*BilBQ*BilBQ )
   );
 Local DetC =
   + p1.p1*(q1.q1*q2.q2 - q1.q2^2)
@@ -108,7 +110,7 @@ Local BilBQpy = -2*(q2.p1*q1.Q - q2.q1*p1.Q);
 Local M21poly =
   128*q2.q2*(
     B*(Eps3sqC+Eps3sqD)
-    - (q2.q2+2*m^2)*( (Q.q1)^2*BilBBpy + (1/2)*BilBQpy*BilBQpy )
+    - (q2.q2+2*m^2)*( -(Q.q1)^2*BilBBpy + (1/2)*BilBQpy*BilBQpy )
   );
 .sort
 Local DiffM21 = M21lc - M21poly;

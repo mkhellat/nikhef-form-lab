@@ -164,7 +164,8 @@ CTest; the weekly CI (`.github/workflows/cmake-multiplatform.yml`, job
 All cuts are off by default. Each is a veto applied right after
 `gamgam()`: a rejected point returns 0 and costs no matrix element. A
 veto draws no random numbers, so the `vegas` stream is unchanged and
-`make check` stays bit-identical (119.67413 / 119.67417 nb).
+`make check` stays bit-identical (119.67417 nb from both stable and
+peripp).
 
 - `--tmin T`: keep only `|t1| >= T` and `|t2| >= T` (GeV²), the two
   photon virtualities; removes the soft peak.
@@ -184,8 +185,8 @@ seen when `|cos θ| < 0.95` and either `pT >= 1 GeV` for
 Both muons must be seen.
 
 The last two commands of "Quick start" are examples: the first is the
-double-tag gate (`sigma = 0.0058268 nb`, i.e. 5.827 pb, `PASS`); the
-second prints `sigma = 0.0085855 nb` and `# no reference gate`.
+double-tag gate (`sigma = 0.0058241 nb`, i.e. 5.824 pb, `PASS`); the
+second prints `sigma = 0.0085962 nb` and `# no reference gate`.
 
 `make check-cuts` (about 12 s, see "Checks") prints seven `PASS`
 lines. Four gate
@@ -194,10 +195,10 @@ max(3 combined sd, 1%) of the paper value:
 
 | configuration | ours | paper |
 |---|---|---|
-| Table 1, `Ebeam` 50, muon acceptance | 589.63 pb | 588.5 ± 1.6 pb |
+| Table 1, `Ebeam` 50, muon acceptance | 589.66 pb | 588.5 ± 1.6 pb |
 | Table 1, `Ebeam` 70, muon acceptance | 646.73 pb | 644.1 ± 1.9 pb |
-| Table 2, `Ebeam` 50, single tag | 87.53 pb | 87.7 ± 0.4 pb |
-| Table 2, `Ebeam` 50, double tag | 5.827 pb | 5.8 ± 0.1 pb |
+| Table 2, `Ebeam` 50, single tag | 87.52 pb | 87.7 ± 0.4 pb |
+| Table 2, `Ebeam` 50, double tag | 5.824 pb | 5.8 ± 0.1 pb |
 
 Three more are self-consistency gates: `--tmin 1e-30` reproduces the
 uncut σ exactly; σ falls as `--tmin` grows; e⁻ and e⁺ tags agree
@@ -234,13 +235,13 @@ for σ_LL.
 
 ```
 # sqrt(s)/GeV  sigma +- sd [nb]  sigma_LL [nb]  sigma/LL      p   p_LL
-#       10      64.3314 +- 0.0114     161.775   0.3977       -      -
+#       10      64.3315 +- 0.0114     161.775   0.3977       -      -
 #       30      119.674 +- 0.0223     243.293   0.4919  0.2825 0.1857
 #      100      202.397 +- 0.0397     356.557   0.5676  0.2182 0.1587
 #      300      299.964 +- 0.0613     483.992   0.6198  0.1791 0.1391
 #     1000      433.537 +- 0.0919     652.578   0.6643  0.1530 0.1241
-#     3000      582.019 +- 0.127      835.057   0.6970  0.1340 0.1122
-#    10000      776.638 +- 0.173      1068.97   0.7265  0.1198 0.1026
+#     3000      582.018 +- 0.127      835.057   0.6970  0.1340 0.1122
+#    10000      776.641 +- 0.173      1068.97   0.7265  0.1198 0.1026
 ```
 
 **The three gates**, each step needing more than 3 combined sd:
@@ -328,7 +329,7 @@ the μ⁻ at |cos θ| > 0.95, outside the paper's detector.
 `make -C 06-mc-multiperipheral/eemm check-hist` (about 10 s) gates:
 
 - `hist-sum`: every histogram, with under- and overflow, sums to σ
-  (worst 6e-15), every point is counted, none is left unbinned;
+  (worst 3e-15), every point is counted, none is left unbinned;
 - `hist-strata`: the per-hypercube variance of the whole integrand
   reproduces VEGAS's σᵢ² (to 1e-14), which checks the error method;
 - `hist-stream`: σ is the same with and without `--hist`;
@@ -367,7 +368,7 @@ weights. Measured on the final iteration (efficiency = ⟨w⟩/w_max):
 |---|---|---|
 | default, Ebeam 15, no cuts | about 5e-2 | about 0.03 ms |
 | Ebeam 50, paper muon acceptance | about 6e-3 | about 0.1 ms |
-| + double tag at 20 mrad | about 3e-3 to 9e-4 | about 0.3 to 0.8 ms |
+| + double tag at 20 mrad | about 6e-3 to 5e-4 | about 0.2 to 1.4 ms |
 
 **File format.** A `#` header gives σ (from VEGAS and from the trials),
 N, the sum of weights, w_max, trials, efficiency, overflow and the
@@ -388,14 +389,14 @@ when |t| is near 1e-15 GeV².
 `make -C 06-mc-multiperipheral/eemm check-events` (about 15 s) checks
 10 000 default events and 2000 with the paper's double tag:
 
-- momentum conservation (worst 8e-13 of √s) and on-shell masses
+- momentum conservation (worst 5e-13 of √s) and on-shell masses
   (3e-14), and that every event passes the active cuts;
 - the events' log10(−t1), log10(−t2) and muon |cos θ| agree with the
-  weighted `--hist` histograms of the same run (χ²/ndf 0.87, 0.56,
-  0.79; bound 2);
+  weighted `--hist` histograms of the same run (χ²/ndf 0.75, 0.65,
+  0.66; bound 2);
 - negative controls: a 20% tilt of the cos θ comparison, and uncut
   events tested against the paper's cuts, must both fail;
-- σ from the trials agrees with VEGAS (pull −1.4); σ is unchanged by
+- σ from the trials agrees with VEGAS (pull +0.5); σ is unchanged by
   `--events`; and the same seed gives an identical file.
 
 ## Known issues and open points
@@ -416,9 +417,9 @@ Read these before trusting σ/σ_LL or a stable-backend σ with cuts.
 - **No cap on event trials.** `--events N` draws points until N events
   are kept, so a very small efficiency makes a long run. See
   [Unweighted events](#unweighted-events).
-- **Negative |M|² from the stable backend**
+- **Negative |M|² from the stable backend: fixed**
   ([issue #66](https://github.com/mkhellat/nikhef-form-lab/issues/66)).
-  With `--tmin 1` at `Ebeam = 15` negative points carry 7.8e-5 of σ
-  (about 1e-13 in the default run); peripp has none there. VEGAS
-  integrates them, so σ includes them; the events code drops them and
-  prints their share (see [Unweighted events](#unweighted-events)).
+  It was a sign error in the `(Q·q1)²` εε term of M12 and M21
+  (`numeric/eval_mij.h`), invisible at small |t|. Stable now has no
+  negative points, and its σ agrees with peripp's to 2e-7 or better
+  in every gate above (identical in `make check`).

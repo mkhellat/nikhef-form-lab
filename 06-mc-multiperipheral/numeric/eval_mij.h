@@ -55,7 +55,7 @@ static inline double eval_M12(const V4 *q1, const V4 *q2, const V4 *Q,
 	double t1 = mij_eps3sq(p2, q2, q1) + mij_eps3sq(p2, q2, Q);
 	double e_p2q2 = s35_biline(p2, q2, p2, q2);
 	double e_mix = s35_biline(p2, q2, q1, Q);
-	double t2 = Qq1 * Qq1 * e_p2q2 + 0.5 * e_mix * e_mix;
+	double t2 = -Qq1 * Qq1 * e_p2q2 + 0.5 * e_mix * e_mix;
 	return 128.0 * q1q1 * (B * t1 - (q1q1 + 2.0 * m * m) * t2);
 }
 
@@ -69,7 +69,7 @@ static inline double eval_M21(const V4 *q1, const V4 *q2, const V4 *Q,
 	double t1 = mij_eps3sq(p1, q1, q2) + mij_eps3sq(p1, q1, Q);
 	double e_p1q1 = s35_biline(p1, q1, p1, q1);
 	double e_mix = s35_biline(p1, q1, q2, Q);
-	double t2 = Qq1 * Qq1 * e_p1q1 + 0.5 * e_mix * e_mix;
+	double t2 = -Qq1 * Qq1 * e_p1q1 + 0.5 * e_mix * e_mix;
 	return 128.0 * q2q2 * (B * t1 - (q2q2 + 2.0 * m * m) * t2);
 }
 
@@ -150,7 +150,7 @@ static inline long double eval_M12_l(const V4l *q1, const V4l *q2, const V4l *Q,
 	long double t1 = mij_eps3sq_l(p2, q2, q1) + mij_eps3sq_l(p2, q2, Q);
 	long double e_p2q2 = s35_biline_l(p2, q2, p2, q2);
 	long double e_mix = s35_biline_l(p2, q2, q1, Q);
-	long double t2 = Qq1 * Qq1 * e_p2q2 + 0.5L * e_mix * e_mix;
+	long double t2 = -Qq1 * Qq1 * e_p2q2 + 0.5L * e_mix * e_mix;
 	return 128.0L * q1q1 * (B * t1 - (q1q1 + 2.0L * m * m) * t2);
 }
 
@@ -164,7 +164,7 @@ static inline long double eval_M21_l(const V4l *q1, const V4l *q2, const V4l *Q,
 	long double t1 = mij_eps3sq_l(p1, q1, q2) + mij_eps3sq_l(p1, q1, Q);
 	long double e_p1q1 = s35_biline_l(p1, q1, p1, q1);
 	long double e_mix = s35_biline_l(p1, q1, q2, Q);
-	long double t2 = Qq1 * Qq1 * e_p1q1 + 0.5L * e_mix * e_mix;
+	long double t2 = -Qq1 * Qq1 * e_p1q1 + 0.5L * e_mix * e_mix;
 	return 128.0L * q2q2 * (B * t1 - (q2q2 + 2.0L * m * m) * t2);
 }
 

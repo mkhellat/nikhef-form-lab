@@ -16,6 +16,8 @@ Gates:
   M21  — W2⊗W1
   M22  — W2⊗W2  (parallel to (3.5) with (qi,ei)→(pi,qi))
   full — Σ M_ij vs L⊗L
+on two sample sets: soft |q²| 0.003..0.1 GeV² and hard |q²| 1..100 GeV²
+(the hard set catches the M12/M21 sign error of issue #66).
 
 Run from scripts/:  python3 mumu_mij_check.py
 """
@@ -79,7 +81,7 @@ def M12(q1, q2, Q, p2, m) -> float:
     t1 = eps3sq(p2, q2, q1) + eps3sq(p2, q2, Q)
     e_p2q2 = biline(p2, q2, p2, q2)
     e_mix = biline(p2, q2, q1, Q)
-    t2 = Qq1**2 * e_p2q2 + 0.5 * e_mix**2
+    t2 = -(Qq1**2) * e_p2q2 + 0.5 * e_mix**2
     return 128.0 * q1q1 * (B * t1 - (q1q1 + 2 * m * m) * t2)
 
 
@@ -91,7 +93,7 @@ def M21(q1, q2, Q, p1, m) -> float:
     t1 = eps3sq(p1, q1, q2) + eps3sq(p1, q1, Q)
     e_p1q1 = biline(p1, q1, p1, q1)
     e_mix = biline(p1, q1, q2, Q)
-    t2 = Qq1**2 * e_p1q1 + 0.5 * e_mix**2
+    t2 = -(Qq1**2) * e_p1q1 + 0.5 * e_mix**2
     return 128.0 * q2q2 * (B * t1 - (q2q2 + 2 * m * m) * t2)
 
 
@@ -204,10 +206,11 @@ def make_massless_p(q, pT: float, rng: np.random.Generator) -> np.ndarray:
     return np.array([E, pT * np.cos(phi), pT * np.sin(phi), pz])
 
 
-def sample(rng: np.random.Generator):
+def sample(rng: np.random.Generator, lg_lo: float = -2.5, lg_hi: float = -1.0):
+    """One point with |q1²| = |q2²| = 10**uniform(lg_lo, lg_hi) GeV²."""
     m = 0.105658
     E = 10.0
-    epsv = 10 ** rng.uniform(-2.5, -1.0)
+    epsv = 10 ** rng.uniform(lg_lo, lg_hi)
     qz = np.sqrt(E * E + epsv)
     pmu = np.sqrt(E * E - m * m)
     q1 = np.array([E, 0.0, 0.0, qz])
@@ -240,15 +243,26 @@ def relerr(a, b) -> float:
     return abs(a - b) / max(abs(b), 1e-300)
 
 
-def main() -> int:
-    eval_S = make_eval_S()
-    rng = np.random.default_rng(20261108)
-    N = 30
+# Sample sets: (label, seed, log10 |q²| range, N, minimum points used).
+# "soft" is the original multiperipheral set. "hard" has |q²| from 1 to
+# 100 GeV²: there the (Q·q1)² ε^{p q}ε_{p q} terms of M12/M21 are not
+# suppressed by q⁴, so a sign error in them fails (issue #66; the soft
+# set alone passed with that sign wrong).
+SETS = (
+    ("soft", 20261108, -2.5, -1.0, 30, 20),
+    ("hard", 20261217, 0.0, 2.0, 30, 20),
+)
+
+
+def run_set(eval_S, label, seed, lg_lo, lg_hi, N, nmin):
+    """Gate one sample set; return (worst errors, points used) or None."""
+    rng = np.random.default_rng(seed)
     worst = {k: 0.0 for k in ("M11", "M12", "M21", "M22", "full")}
+    used = 0
 
     for i in range(N):
         try:
-            m, q1, q2, p6, p7, Q, p1, p2 = sample(rng)
+            m, q1, q2, p6, p7, Q, p1, p2 = sample(rng, lg_lo, lg_hi)
         except RuntimeError:
             continue
         # sanity: massless + 2p·q=q²
@@ -258,6 +272,7 @@ def main() -> int:
             continue
         if abs(2 * mdot(p2, q2) - mdot(q2, q2)) > 1e-6:
             continue
+        used += 1
 
         B = mdot(q1, q2) ** 2 - mdot(Q, q1) ** 2
         checks = {
@@ -295,14 +310,30 @@ def main() -> int:
             tol = 1e-5 if name == "M11" else 1e-4
             if r >= tol:
                 print(
-                    f"FAIL {name}#{i}: left={left:.12e} right={right:.12e} "
-                    f"rel={r:.3e}",
+                    f"FAIL {name}#{i} ({label}): left={left:.12e} "
+                    f"right={right:.12e} rel={r:.3e}",
                     file=sys.stderr,
                 )
-                return 1
+                return None
 
-    parts = ", ".join(f"{k} {worst[k]:.3e}" for k in worst)
-    print(f"PASS: M_ij/B^2 ≡ W_i⊗W_j(naive) at {N} samples (worst: {parts})")
+    if used < nmin:
+        print(f"FAIL ({label}): only {used} usable samples", file=sys.stderr)
+        return None
+    return worst, used
+
+
+def main() -> int:
+    eval_S = make_eval_S()
+    for label, seed, lg_lo, lg_hi, N, nmin in SETS:
+        res = run_set(eval_S, label, seed, lg_lo, lg_hi, N, nmin)
+        if res is None:
+            return 1
+        worst, used = res
+        parts = ", ".join(f"{k} {worst[k]:.3e}" for k in worst)
+        print(
+            f"PASS: M_ij/B^2 ≡ W_i⊗W_j(naive) at {used} samples, {label} "
+            f"|q²| 10^{lg_lo:g}..10^{lg_hi:g} GeV² (worst: {parts})"
+        )
     return 0
 
 
