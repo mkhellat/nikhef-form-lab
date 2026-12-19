@@ -29,8 +29,9 @@ ctest --test-dir ../build --output-on-failure
 
 `check_eemm_gamgam` reconstructs lab 4-momenta from `VARIAB`/`VARIAD`,
 checks conservation / on-shell / `tᵢ`, evaluates `peripp(0,0)`, and on
-soft multiperipheral samples (`|t₁|,|t₂|<1`) compares that to
-`¼ ΣMᵢⱼ/(t₁ t₂ B)²` from `../numeric/eval_mij.h`.
+every accepted point, soft and hard `|t|`, compares that to
+`¼ ΣMᵢⱼ/(t₁ t₂ B)²` from `../numeric/eval_mij.h` (tolerance 1e-3).
+Hard `|t|` was excluded until the M12/M21 sign fix of issue #66.
 
 `digit_loss_eemm_gamgam` bins the same gamgam samples by
 $\max(|t_1|,|t_2|)$ and compares double-vs-long-double digits of
