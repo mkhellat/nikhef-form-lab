@@ -16,8 +16,11 @@
 	  4. On soft multiperipheral samples (|t₁|,|t₂| < 1 GeV²),
 	     compare peripp to ¼ ΣMᵢⱼ/(t₁ t₂ B)² from
 	     numeric/eval_mij.h. Hard-|t| points are *not* used for
-	     that compare: angle reconstruction then loses digits
-	     relative to peripp's Levi-Civita path (the paper's point).
+	     that compare. The exclusion was first blamed on lost
+	     digits; the real cause of the hard-|t| disagreement was a
+	     sign error in the (Q·q1)² εε term of M12/M21, fixed in
+	     issue #66. With the fix, all 4000 points (hard ones too)
+	     agree to 1.7e-4, so the exclusion is no longer needed.
 
 	Build (from this directory, kinc2-driver/):
 		make check-eemm
