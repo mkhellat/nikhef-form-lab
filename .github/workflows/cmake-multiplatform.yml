@@ -212,7 +212,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 mumu_stable_35_check.py
 
-      # (3.11) sum M_ij / B^2 == W_i (x) W_j (naive), 30 samples.  ~22 s.
+      # (3.11) sum M_ij / B^2 == W_i (x) W_j (naive): 30 soft samples
+      # (|q^2| <= 0.1 GeV^2) and 30 hard ones (|q^2| 1-100 GeV^2, which the
+      # pre-#66 M12/M21 sign fails).  ~22 s locally.
       - name: mumu_mij_check.py
         if: ${{ !cancelled() }}
         run: python3 mumu_mij_check.py
