@@ -44,6 +44,18 @@ extern double avgi, sd, chi2a;
  *						right after f = fcn(x)
  *	iter_end(&info, ctx)
  *
+ * Points per hypercube:
+ *
+ *	vegas() splits the unit cube into hypercubes and puts npg
+ *	points in each; the points of one hypercube come one after
+ *	the other, so point number npg, 2 npg, ... ends a hypercube.
+ *	vegas_hook_npg() returns npg. It is valid from iter_begin()
+ *	on, in every hook, and stays the same during the whole
+ *	vegas() call, so a driver can size per-hypercube storage in
+ *	the first iter_begin(). Then
+ *
+ *		calls = npg * (number of hypercubes), npg >= 2.
+ *
  * Normalisation (one iteration):
  *
  *	calls   number of points in this iteration. vegas() rounds
@@ -112,6 +124,9 @@ struct vegas_hooks {
 	void (*iter_end)(const struct vegas_iter_info *info, void *ctx);
 	void *ctx;	/* passed unchanged to every hook */
 };
+
+/* Points per hypercube of the current vegas() call (see above). */
+long vegas_hook_npg(void);
 
 /* Install hooks (copied), or turn them all off with NULL. */
 void vegas_set_hooks(const struct vegas_hooks *hooks);
