@@ -2,7 +2,7 @@
 #   make check          → PASS: eemm_vegas         (stable Σ M_ij)
 #                         PASS: eemm_vegas_peripp  (kinc2 peripp)
 #   both gated on sigma(Ebeam=15) = 119.555 nb (twophoton.pdf p.10)
-#   make check-cuts     → acceptance cuts (about 15 s):
+#   make check-cuts     → acceptance cuts (about 12 s):
 #                         PASS: eemm_vegas_cuts_stable  x4, gated on
 #                         twophoton.pdf p.24 Tables 1 and 2
 #                         PASS: tmin-identity, tmin-monotone, tag-symmetry
@@ -13,7 +13,7 @@
 #                         symmetry gates (10 PASS), about 10 s
 #   make check-events   → --events unweighted events: momenta, masses,
 #                         cuts, distributions vs --hist, sigma, stream,
-#                         determinism (24 PASS), about 15 s
+#                         determinism (24 PASS), about 20 s
 #   ./eemm_vegas peripp 150
 #   ./eemm_vegas ieee
 #   ./eemm_vegas cdc
@@ -155,7 +155,7 @@ check-hist: eemm_vegas
 		ok = $$2 + 0 > min } \
 		END { if (n != 1 || !ok) exit 1; print "PASS: hist-sym-power" }'
 
-# Unweighted events (--events), about 15 s. Seeds and streams are
+# Unweighted events (--events), about 20 s. Seeds and streams are
 # fixed, so every number below is reproducible.
 #   events-count     the file holds N event blocks, as its header says
 #   events-momentum  per event, the four outgoing momenta add up to
