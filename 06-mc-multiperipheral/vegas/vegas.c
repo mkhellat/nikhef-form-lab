@@ -21,6 +21,14 @@ double avgi, sd, chi2a;
 /* All NULL: no hook installed (the default). */
 static struct vegas_hooks hooks;
 
+/* Points per hypercube of the running (or last) vegas() call. */
+static long hook_npg;
+
+long vegas_hook_npg(void)
+{
+	return hook_npg;
+}
+
 double ranf(long dummy);
 double ipow(double, int);
 int iipow(int, int);
@@ -77,6 +85,7 @@ void vegas(double (*fcn)(double *), double accuracy, int dimension,
 	if (npg < 2)
 		npg = 2;
 	calls = npg * k;
+	hook_npg = npg;
 	dxg = one / ng;
 	dv2g = ipow(dxg, 2 * dimension) / (npg * npg * (npg - one));
 	xnd = nd;

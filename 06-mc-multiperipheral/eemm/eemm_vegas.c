@@ -515,43 +515,11 @@ static int slot_of(const struct hdef *d, double v)
 }
 
 /*
- * Points per hypercube, as vegas() computes it (vegas.c, the lines
- * from "ndmx = MAXDIV" to "npg = ncalls / k"). vegas() does not
- * hand npg to the hooks; hist_end() checks that we got it right by
- * rebuilding VEGAS's own iteration variance sdi^2 from the strata.
+ * Points per hypercube: vegas_hook_npg() (vegas.h), known from the
+ * first iter_begin() on, where the touched[] arrays are sized.
+ * hist_end() checks npg by rebuilding VEGAS's own iteration
+ * variance sdi^2 from the strata.
  */
-static long vegas_npg(long ncalls, int dim)
-{
-	int ndmx = 100, ng, npg, nd;
-	long k;
-
-	if (ndmx * ndmx > ncalls)
-		ndmx = sqrt(((double)1.0) * ncalls);
-	ng = pow(ncalls * 0.5, 1.0 / dim);
-	if ((2 * ng - ndmx) >= 0) {
-		npg = ng / ndmx + 1;
-		nd = ng / npg;
-		ng = npg * nd;
-	}
-	k = iipow(ng, dim);
-	npg = ncalls / k;
-	return npg < 2 ? 2 : npg;
-}
-
-static int hist_setup(long ncalls)
-{
-	int k;
-
-	hs.on = 1;
-	hs.npg = vegas_npg(ncalls, 7);
-	for (k = 0; k < NACC; k++) {
-		/* at most 2 slots per point (difference histograms) */
-		hs.acc[k].touched = malloc(2 * hs.npg * sizeof(int));
-		if (hs.acc[k].touched == NULL)
-			return 1;
-	}
-	return 0;
-}
 
 static void hist_add(struct hacc *a, int slot, double g)
 {
@@ -590,11 +558,23 @@ static void hist_flush(void)
 
 static void hist_begin(int it, double calls, void *ctx)
 {
-	double ncube = calls / hs.npg;	/* hypercubes per iteration */
+	double ncube;		/* hypercubes per iteration */
 	int k;
 
 	(void)it;
 	(void)ctx;
+	if (hs.npg == 0) {	/* first iteration: npg is known now */
+		hs.npg = vegas_hook_npg();
+		for (k = 0; k < NACC; k++) {
+			/* at most 2 slots per point (difference histograms) */
+			hs.acc[k].touched = malloc(2 * hs.npg * sizeof(int));
+			if (hs.acc[k].touched == NULL) {
+				fprintf(stderr, "eemm_vegas: out of memory\n");
+				exit(1);
+			}
+		}
+	}
+	ncube = calls / hs.npg;
 	hs.calls = calls;
 	/* vegas.c: dv2g = (1/ng)^(2 dim) / (npg^2 (npg - 1)) */
 	hs.dv2g = 1.0 / (ncube * ncube * hs.npg * hs.npg * (hs.npg - 1.0));
@@ -1652,10 +1632,7 @@ int main(int argc, char **argv)
 		struct vegas_hooks h = { hist_begin, hist_point, hist_end,
 					 NULL };
 
-		if (hist_setup(ncalls)) {
-			fprintf(stderr, "%s: out of memory\n", argv[0]);
-			return 1;
-		}
+		hs.on = 1;
 		vegas_set_hooks(&h);
 	}
 	vegas(feemm, acc, 7, ncalls, itmax, 0);
