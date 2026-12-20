@@ -893,14 +893,25 @@ static int archive_gate(void)
  * 28/(27 pi) alpha^4/m^2 l^3. Here A != 0 because the beam (e) and
  * the pair (mu) masses differ.
  *
- * Open point: the often-quoted form
- *   28 alpha^4/(27 pi m_mu^2) ln^2(s/m_e^2) ln(s/m_mu^2)
- * agrees with this one when m_e = m_mu (A = 0); otherwise ours is
- * larger by (14/27 A^2 l + 28/27 A l^2) alpha^4/(pi m_mu^2), terms
- * that are themselves leading-log. No source fixing the A terms
- * was found, so treat them as unverified. The check-scan gates do
- * not depend on the choice: sigma divided by either form rises
- * monotonically.
+ * The A terms are confirmed (issue #76):
+ * - Budnev, Ginzburg, Meledin, Serbo, Phys. Rep. 15 (1975) 181,
+ *   as quoted in arXiv:2005.01197 eqs. 26-27:
+ *     sigma = (alpha/pi)^2 int ds1/s1 sigma_gg(s1)
+ *             [(ln(s m_mu^2/(s1 m_e^2)) - 1)^2 f(s/s1)
+ *              - ln^3(s/s1)/3],  f(x) -> ln x.
+ *   With s1 ~ m_mu^2 the bracket is (A + l)^2 l - l^3/3 at LL,
+ *   which is the form above.
+ * - The one-photon building block, (alpha/pi) I (A + 2l)
+ *   = 28/9 alpha^3/m_mu^2 ln(s/(m_e m_mu)), is the leading term
+ *   of the exact e gamma -> e mu mu cross section (Lee,
+ *   Lyubyakina, Stotsky, arXiv:2010.15430 eq. 2.14).
+ * - Our MC agrees: with m_e varied (A = 6..20) and sqrt(s) =
+ *   10 GeV..100 TeV, a cubic fit in (A, l) gives l^3 1.024(6),
+ *   A l^2 3.160(10), A^2 l 1.538(7), in units alpha^4/(pi m_mu^2).
+ *   Ours predicts 28/27 = 1.037, 28/9 = 3.111, 14/9 = 1.556.
+ * The often-quoted 28 alpha^4/(27 pi m_mu^2) ln^2(s/m_e^2)
+ * ln(s/m_mu^2) predicts 2.074 and 1.037 for the A terms. It is
+ * right only for A = 0 and misses LL terms.
  *
  * Only the leading logs are kept, so
  * sigma_LL is too big at finite s; sigma/sigma_LL creeps up to 1

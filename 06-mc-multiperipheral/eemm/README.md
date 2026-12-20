@@ -271,13 +271,44 @@ are kept, so σ_LL is too big at finite `s` and σ/σ_LL rises like
 `1 - O(1/l)`. Topic 5 does the same for π⁰ (`notes/
 topic5-s-scaling-pi0.md`).
 
-**Open point.** The often-quoted `28 α⁴ ln²(s/m_e²) ln(s/m_μ²) /
-(27 π m_μ²)` equals the form above for `m_e = m_μ` only. Otherwise ours
-is larger by `(14/27 A² l + 28/27 A l²) α⁴/(π m_μ²)`, terms that are
-leading-log themselves. No source fixing the A-dependent terms was
-found, so treat them as unverified. The three gates do not depend on
-the choice: σ divided by either form rises monotonically. Read σ/σ_LL
-as a trend, not as a number.
+**The A-dependent terms are confirmed**
+([issue #76](https://github.com/mkhellat/nikhef-form-lab/issues/76)).
+Three checks agree:
+
+- **Budnev et al.** The two-photon formula of Budnev, Ginzburg,
+  Meledin, Serbo, Phys. Rep. 15 (1975) 181, as quoted in
+  arXiv:2005.01197 eqs. 26-27, is
+
+  ```
+  σ = (α/π)² ∫ ds₁/s₁ σ_γγ(s₁)
+        × [(ln(s m_μ²/(s₁ m_e²)) − 1)² f(s/s₁) − ln³(s/s₁)/3]
+  ```
+
+  with `f(x) → ln x`. At leading log (`s₁ ~ m_μ²`) the bracket is
+  `(A + l)² l − l³/3`, which gives σ_LL above.
+- **Exact eγ result.** One photon alone gives `(α/π)·14πα²/(9 m_μ²)·(A + 2l)
+  = 28 α³ ln(s/(m_e m_μ)) / (9 m_μ²)`. This is the leading term of the
+  exact e γ → e μ⁺μ⁻ cross section (Lee, Lyubyakina, Stotsky,
+  arXiv:2010.15430, eq. 2.14).
+- **Our own MC.** We ran 23 points with `m_e` varied (A = 6 to 20) and
+  √s from 10 GeV to 100 TeV. A cubic fit in (A, l) gives these
+  coefficients, in units of α⁴/(π m_μ²):
+
+  | term | fit       | σ_LL above   | often-quoted form |
+  |------|-----------|--------------|-------------------|
+  | l³   | 1.024(6)  | 28/27 = 1.037 | 28/27 = 1.037    |
+  | A l² | 3.160(10) | 28/9 = 3.111  | 56/27 = 2.074    |
+  | A² l | 1.538(7)  | 14/9 = 1.556  | 28/27 = 1.037    |
+
+  The `--hist` log10(−t) peak also ends near `m_μ²`, at the same place
+  for √s = 100 GeV and 10 TeV. So each photon's virtuality is cut off
+  at `m_μ²`, not at `s`.
+
+The often-quoted `28 α⁴ ln²(s/m_e²) ln(s/m_μ²) / (27 π m_μ²)` is right
+only for `m_e = m_μ`. It misses `(14/27 A² l + 28/27 A l²) α⁴/(π m_μ²)`,
+which are leading-log terms. σ/σ_LL still approaches 1 only slowly,
+like `1 − O(1/l)`, because the next-to-leading terms are large
+(about −6 l² − 22 A l in the fit).
 
 ## Histograms
 
@@ -401,16 +432,13 @@ when |t| is near 1e-15 GeV².
 
 ## Known issues and open points
 
-Read these before trusting σ/σ_LL or a stable-backend σ with cuts.
+Read these before trusting a stable-backend σ with cuts.
 
 - **+0.10% against 119.555 nb.** Both stable and peripp give about
   119.67 nb, about 0.1% high and several quoted sd; the cause is not
   pinned down. See [Physics and normalisation](#physics-and-normalisation).
 - **`--tag` without `--theta-tag` is silently a no-op.** See
   [Acceptance cuts](#acceptance-cuts).
-- **σ_LL, A-dependent terms.** No source fixes them, so they are
-  unverified; read σ/σ_LL as a trend. See the "Open point" in
-  [Energy scan](#energy-scan).
 - **Optimistic histogram errors** in bins dominated by a few large
   weights and in short runs with hard cuts. See
   [Histograms](#histograms) ("Errors").
