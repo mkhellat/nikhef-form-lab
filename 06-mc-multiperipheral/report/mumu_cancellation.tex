@@ -842,28 +842,41 @@ the $e^+e^-$ process, and arithmetic in a 60-bit word. Both now exist
 as host code. Neither is a CDC 6600 execution.
 
 The driver is \texttt{eemm/eemm\_vegas.c}. It calls the same VEGAS
-translation as the FORM course (\texttt{vegas/vegas.c}, Lepage 1978,
-plot hooks removed) on the 7-dimensional unit cube, with
-\texttt{gamgam} supplying the Jacobian. The beam energy is
-$15\,\mathrm{GeV}$. There is no minimum-$|t|$ cut, so the soft peak
-stays in the integral. The default matrix element is
-$\tfrac14\sum M_{ij}/(t_1 t_2 B)^2$ with $B=\texttt{civita.bb}$.
+translation as the FORM course (\texttt{vegas/vegas.c}, Lepage 1978;
+the course's plot calls are replaced by optional per-point hooks) on
+the 7-dimensional unit cube, with \texttt{gamgam} supplying the
+Jacobian. The default beam energy is $15\,\mathrm{GeV}$. By default
+there is no minimum-$|t|$ cut, so the soft peak stays in the
+integral. The default matrix element is
+$\tfrac14\sum M_{ij}/(t_1 t_2 B)^2$ with $B=\texttt{civita.bb}$;
+\texttt{peripp} uses the archive's own matrix element.
 The \texttt{ieee} and \texttt{cdc} switches put the same
 $1/(t_1 t_2)^2$ prefactor on the L$\otimes$L Hessian, in IEEE double
-or in the CDC-60 soft-float. The integrand is $dj\,|\mathcal M|^2/(2s)$
-with $s=4 E_{\mathrm{beam}}^2$, the flux convention of the $\pi^0$
-scan. It is a finite-$\sigma$ sanity check, not a published PETRA
-cross section.
+or in the CDC-60 soft-float. The integrand is
+$(\hbar c)^2\,dj\,|\mathcal M|^2$ in nb: $dj$ already contains the
+flux $1/(2s)$, the couplings and the four-body phase-space factor,
+through \texttt{gamgam}'s \texttt{mconstant}. (An earlier version
+divided by $2s$ once more, copying the $\pi^0$ driver; that counted
+the flux twice and was fixed in issue~\#32.)
 
 \begin{verbatim}
 make -C eemm check
 \end{verbatim}
 
-On that run the stable backend gives
-$\sigma=1.706\times 10^{-7}$ with standard deviation
-$3.9\times 10^{-9}$ ($n_{\mathrm{acc}}=1920$). The course integrator
-stops when the relative standard deviation falls under the 5\%
-request, which happens on the first iteration, so $\chi^2$ stays 0.
+That run (400\,000 calls $\times$ 10 iterations, accuracy $10^{-4}$)
+gives $\sigma=119.67417\pm0.0223\,\mathrm{nb}$ ($\chi^2=1.31$,
+$n_{\mathrm{acc}}=3\,906\,245$) from both the stable and the
+\texttt{peripp} backend, identical since the $M_{12}/M_{21}$ sign fix
+(issue~\#66). It is gated against the published value
+$119.555\pm0.019\,\mathrm{nb}$ (twophoton.pdf, p.~10) within
+$\max(3\,\mathrm{sd},1\%)$; the $+0.10\%$ offset is several quoted sd
+and its cause is not pinned down. The archive run at
+$E_{\mathrm{beam}}=150\,\mathrm{GeV}$ (ee.tex:63,
+$299\,822.63\pm284\,\mathrm{pb}$) is reproduced with the archive's
+own random stream to $+9.0\times10^{-5}$, the size of the newer
+$\hbar c$ and muon mass. Acceptance cuts, an energy scan, histograms
+and unweighted events, each with its own gates, are described in
+\texttt{eemm/README.md}.
 One accepted point with $|t_1|\approx 0.13$ and $|t_2|\approx 0.15$
 returns $9.782\times 10^{9}$ from all three backends.
 
