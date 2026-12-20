@@ -108,6 +108,9 @@ struct toy {
 	long count_err;		/* worst |npoint - calls| */
 	int last_seen;		/* iterations with info->last set */
 	struct vegas_iter_info end;	/* last iter_end() info */
+	long npg_begin, npg_end;	/* vegas_hook_npg(): first iter_begin,
+					   last iter_end */
+	int npg_changed;	/* npg differs between two hooks */
 };
 
 static void toy_begin(int it, double calls, void *ctx)
@@ -115,6 +118,10 @@ static void toy_begin(int it, double calls, void *ctx)
 	struct toy *t = ctx;
 
 	(void)calls;
+	if (t->nbegin == 0)
+		t->npg_begin = vegas_hook_npg();
+	else if (vegas_hook_npg() != t->npg_begin)
+		t->npg_changed = 1;
 	t->nbegin++;
 	if (it != t->last_it + 1)
 		t->bad_order = 1;
@@ -150,6 +157,7 @@ static void toy_end(const struct vegas_iter_info *info, void *ctx)
 	int i;
 
 	t->nend++;
+	t->npg_end = vegas_hook_npg();
 	if (info->it != t->last_it)
 		t->bad_order = 1;
 	if (e > t->norm_err)
@@ -228,6 +236,16 @@ static int test_hooks(void)
 	    || t.end.avgi != on[0] || t.end.sd != on[1]
 	    || t.end.chi2a != on[2]) {
 		fprintf(stderr, "FAIL: hooks-norm\n");
+		bad = 1;
+	}
+
+	/* hooks-npg, from the same 2-D run: calls = npg * hypercubes */
+	printf("# hooks-npg  npg=%ld  calls=%.0f  hypercubes=%.0f\n",
+	       t.npg_begin, t.end.calls, t.end.calls / t.npg_begin);
+	if (t.npg_begin < 2 || t.npg_end != t.npg_begin || t.npg_changed
+	    || t.end.calls != (double)t.npg_begin *
+	       (long)(t.end.calls / t.npg_begin)) {
+		fprintf(stderr, "FAIL: hooks-npg\n");
 		bad = 1;
 	}
 
