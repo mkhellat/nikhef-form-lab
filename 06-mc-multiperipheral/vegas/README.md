@@ -39,6 +39,16 @@ before. Hooks draw no random numbers, so the stream and `avgi`, `sd`,
   choice, keeping only the last iteration (`info->last`), adds up to
   the last `ti`, which agrees with `avgi` within errors.
 
+## Points per hypercube
+
+`vegas_hook_npg()` returns `npg`, the points VEGAS puts in each
+hypercube (`calls = npg * hypercubes`, `npg >= 2`). It is valid from
+`iter_begin` on and fixed during the call, so a driver can size
+per-hypercube storage in the first `iter_begin` instead of copying
+`vegas()`'s grid arithmetic; the points of one hypercube are
+consecutive, so point `k * npg` ends hypercube `k`. The hook
+signatures are unchanged.
+
 ## Tests
 
 ```bash
