@@ -551,8 +551,21 @@ Two things were unresolved. The first is now settled (issue #80).
      needs $-8$. The difference is exactly $4\lambda/(t_1t_2)$ at every
      point. It changes $\sigma$ by $+0.16\%$ at 1 GeV, $+0.03\%$ at
      10 GeV, $+0.02\%$ at 100 GeV uncut, under $0.01\%$ with $|t|<M^2$,
-     and $+0.37\%$ on the 30 mrad plateau. The vendored file is left
-     verbatim.
+     and $+0.35\%$ on the 30 mrad plateau.
+   - **Resolved (issue #82).** The paper is right and the code is wrong.
+     The last term of (III.2) (p. 8 of the scan) is
+     $-4q_1^2q_2^2\,\varepsilon^{q_1q_2\mu\nu}\varepsilon_{q_1q_2\mu\nu}$.
+     Two contracted indices give a $2!$, so the contraction is
+     $2\det\mathrm{Gram}(q_1,q_2)=2\,$`la`, in the same convention in
+     which part1's $\varepsilon^{p_1q_1p_2q_2}\varepsilon_{p_1q_1p_2q_2}$
+     is `levi.gram`. `pi0.c` wrote `la` for it and lost the 2. Here
+     $\lambda=(q_1\!\cdot\!q_2)^2-t_1t_2=-$`la`, which is a quarter of
+     the Källén function $\lambda(M^2,t_1,t_2)$.
+     `form/pi0_trace.frm` derives the trace symbolically as
+     $-64G_4-16t_2G_3-16t_1G_3'-8t_1t_2G_2$ (`make -C form pi0`).
+     `kinc2/pi0.c` stays verbatim. The σ drivers use
+     `kinc2-driver/pi0_corrected.c`, and `check_pi0_trace` guards it.
+     The table below is from the corrected matrix element.
    - **Phase space.** Integrating `orient()`'s `dj` alone over the unit
      cube gives $\int\prod d^3p/(2E)\,\delta^4=R_3$ to $4\times10^{-5}$
      (1.05313 vs exact 1.05318 at 1 GeV, 122.980 vs 122.983 at 10 GeV), so
@@ -567,10 +580,10 @@ Two things were unresolved. The first is now settled (issue #80).
 
    | $\sqrt s$ | $\sigma(\lvert t\rvert<M^2)$ | uncut | $\theta\ge30\,$mrad |
    |---|---|---|---|
-   | 1 GeV | 242.6 pb | 291.2 pb | |
-   | 10 GeV | 1197.3 pb | 1688.9 pb | |
-   | 100 GeV | 2998 pb | 4669 pb | 69.3 pb |
-   | 1000 GeV | 5844 pb | 9729 pb | |
+   | 1 GeV | 242.6 pb | 291.6 pb | |
+   | 10 GeV | 1197.2 pb | 1689.5 pb | |
+   | 100 GeV | 2998 pb | 4670 pb | 69.6 pb |
+   | 1000 GeV | 5841 pb | 9728 pb | |
 
    The VEGAS errors are below 0.03%. The $\Gamma$ input carries about
    1.5% (PDG $\Gamma_{\gamma\gamma}\approx7.8\pm0.1\,$eV). The uncut
