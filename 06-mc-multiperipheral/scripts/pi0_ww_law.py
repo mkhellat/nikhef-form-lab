@@ -33,8 +33,9 @@ WHAT THE SCRIPT DOES (each part prints PASS/FAIL; exit status 1 on any FAIL)
      (a 2D grid, numpy) against the closed form at a few sqrt(s).
   4. exact equivalent-photon integral (narrow resonance, exact photon
      flux with Q2min = me^2 x^2/(1-x)) for |t| < M^2, compared with the
-     pinned VEGAS numbers: the ratio kinc2/EPA must rise toward 1/2 (the
-     still-open factor-2 normalisation question, NOT asserted to be 1/2).
+     pinned VEGAS numbers: the ratio kinc2/EPA must lie in [0.94, 1] and
+     rise toward 1 (issue #80: with g^2 = 64 pi Gam/M^3, not eee.c's
+     32 pi Gam/M^3, and the (2 pi)^-5 eee.c omits, kinc2 IS absolute).
   5. the MC/LL table of the notes (Step 3), with local powers p_MC, p_LL.
 
 HOW TO RUN (pure Python, no build step; needs sympy, mpmath, numpy):
@@ -167,22 +168,32 @@ def sigma_epa(s):
 # the same numbers as build/upper_cut_M2.txt of the 2026-11 scratch runs.
 VEGAS_CUT_M2 = {1: 4.552087e3, 3: 1.131693e4, 10: 2.246817e4, 30: 3.640923e4,
                 100: 5.630750e4, 300: 7.910257e4, 1000: 1.096675e5}
-# raw/2s -> physical units: K = g2 e^4/4/(2 pi)^5 with the (2 pi)^-5 that
-# eee.c omits (open normalisation item (b) in the driver header).
-g2 = mG * 32 * mpi / mM**3
+# raw/2s -> physical units (issue #80): K = g2 e^4/4/(2 pi)^5, with
+#   g2 = 64 pi Gam/M^3  from Gam = g2 M^3/(64 pi) for the amplitude
+#        g eps(e1,k1,e2,k2), photon-pol sum g2 M^4/2, identical-photon 1/2,
+#        2-body phase space 1/(8 pi) (Bernstein & Holstein, Rev. Mod. Phys.
+#        85 (2013) 49, eq. (71) with g = alpha/(pi F_pi));  kinc2's eee.c:21
+#        uses 32 pi Gam/M^3, i.e. drops the identical-photon 1/2: that is
+#        the whole factor 2 of the old ratio ~0.49;
+#   1/4  the unpolarised e+e- spin average (pi0.c sums over all spins);
+#   (2 pi)^-5  which eee.c's overallconstant omits: orient()'s dj is the
+#        bare Int prod d^3p/(2E) delta^4 (checked: Int dj = R3 to 4e-5).
+GEV2_TO_PB = mpf('0.3893794e9')
+g2 = mG * 64 * mpi / mM**3
 K = g2 * (4*mpi*ma)**2 / 4 / (2*mpi)**5
 ratios = []
-print("     %7s %14s %14s %8s" % ("sqrt(s)", "kinc2 (GeV^-2)", "EPA (GeV^-2)", "ratio"))
+print("     %7s %12s %12s %8s" % ("sqrt(s)", "kinc2 (pb)", "EPA (pb)", "ratio"))
 for sq in sorted(VEGAS_CUT_M2):
     mc = VEGAS_CUT_M2[sq] * K
     ep = sigma_epa(mpf(sq)**2)
     ratios.append(float(mc / ep))
-    print("     %7g %14.5e %14.5e %8.4f" % (sq, mc, ep, ratios[-1]))
-check("ratio in [0.47, 0.50] at every energy", all(0.47 <= r <= 0.50 for r in ratios))
-check("ratio rises monotonically with sqrt(s) (toward 1/2)",
+    print("     %7g %12.2f %12.2f %8.4f" % (sq, mc * GEV2_TO_PB, ep * GEV2_TO_PB,
+                                         ratios[-1]))
+check("ratio in [0.94, 1.00] at every energy", all(0.94 <= r <= 1.00 for r in ratios))
+check("ratio rises monotonically with sqrt(s) (toward 1)",
       all(b > a_ for a_, b in zip(ratios, ratios[1:])))
-print("     (A constant factor 2 between kinc2 and EPA is the OPEN normalisation")
-print("      question in the notes; the s-dependence of the ratio is what is tested.)")
+print("     (The EPA neglects the Q^2 dependence of gamma* gamma* -> pi0, an")
+print("      O(1/Lambda) effect: kinc2/EPA -> 1 as s grows.)")
 
 # ------------------------------------------------- 5. MC/LL table
 print("5. MC vs LL, uncut: V = A^2 L + 3 A L^2 + 5/3 L^3, L = ln(s/M^2)")
@@ -192,9 +203,9 @@ VEGAS_UNCUT = [(1, 5.464931e3), (3, 1.484523e4), (10, 3.170114e4),
                (30, 5.411427e4), (100, 8.764178e4), (300, 1.275150e5),
                (1000, 1.825618e5), (1e4, 3.258942e5), (1e5, 5.270260e5),
                (1e6, 7.959049e5)]
-# MC/LL uses raw/2s per unit V = sigma_LL/(2K) with sigma_LL = 8 a^2 Gam/M^3 V,
-# which carries the (provisional) factor-1/2 of section 4.
-norm = 8 * alpha**2 * Gam / M**3 / (2 * float(K))
+# MC/LL uses raw/2s per unit V = sigma_LL/K with sigma_LL = 8 a^2 Gam/M^3 V
+# (the EPA leading log, with the corrected K of section 4).
+norm = 8 * alpha**2 * Gam / M**3 / float(K)
 Vu = lambda L: closed(A_num, L)
 lam = lambda sq: math.log(sq**2 / M**2)
 print("     %9s %8s %12s %12s %7s %7s %7s" % ("sqrt(s)", "Lambda", "MC", "LL",

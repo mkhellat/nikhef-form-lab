@@ -31,16 +31,30 @@
 	eee.c's overallconstant.  The coupling uses a FIXED alpha (nothing
 	in this integrand runs alpha), unlike eee.c, so the s-dependence
 	below is pure phase-space/matrix-element and not vacuum polarisation.
-	The output is called sigma_raw and is in "raw/2s" units.
+	The integral is called sigma_raw and is in "raw/2s" units.
 
-	NO ABSOLUTE CROSS SECTION IS PRINTED.  Two normalisation issues are
-	still open and are deliberately not papered over here:
-	  (a) an unresolved overall factor 2 between the coupling and the
-	      spin-sum conventions for the pi0 matrix element, and
-	  (b) a missing (2 pi)^-5 phase-space factor in eee.c's
-	      overallconstant.
-	Until both are settled, only the *shape* in s and the ratio to the
-	LL law below are meaningful.  Do not convert sigma_raw to pb.
+	ABSOLUTE NORMALISATION (issue #80).  sigma_pb = sigma_raw * PB_PER_RAW,
+	  PB_PER_RAW = g^2 e^4 * (1/4) * (2 pi)^-5 * 0.3893794e9 pb GeV^2,
+	with three factors that eee.c's overallconstant (eee.c:21,27-28 in
+	the un-vendored kinc2.tar.gz) gets wrong or leaves out:
+	  - g^2 = 64 pi Gamma/M^3, Gamma = Gamma(pi0 -> gamma gamma) = 7.8 eV.
+	    For the amplitude g eps(e1,k1,e2,k2) the photon-polarisation sum
+	    is g^2 M^4/2, and with the identical-photon 1/2 and the massless
+	    two-body phase space 1/(8 pi), Gamma = g^2 M^3/(64 pi) (cf.
+	    Bernstein & Holstein, Rev. Mod. Phys. 85 (2013) 49, eq. (71),
+	    g = alpha/(pi F_pi)).  eee.c:21 has 32 pi, i.e. it drops the
+	    identical-photon 1/2.  That is the factor 2 by which kinc2 came
+	    out at ~0.49 of the equivalent-photon prediction.
+	  - (2 pi)^-5: orient()'s dj is the bare Int prod d^3p/(2E)
+	    delta^4 (Int dj over the cube equals the exact R3 to 4e-5).
+	  - 1/4: the e+e- spin average (pi0.c sums over all spins; its
+	    trace normalisation was checked against an explicit trace).
+	The 19732^2*0.25 of eee.c already has the 1/4 and the pb conversion.
+	Gate G6 below checks sigma_pb against the exact equivalent-photon
+	integral of ../scripts/pi0_ww_law.py (section 4).  Known residual:
+	pi0.c:12 has -4*tt*la where Vermaseren's formula (3.2) needs -8
+	(eps^{q1 q2 mu nu} eps_{q1 q2 mu nu} = 2 la); this vendored term
+	is kept, and it changes sigma by < 0.2 % (0.4 % with --thmin).
 
 	CUTS (applied as a veto right after orient(), so cut points simply
 	contribute zero; vegas then adapts to the allowed region):
@@ -86,6 +100,9 @@
 	      pinned below).
 	  G4  uncut sigma increasing with s, and sigma/V_LL increasing,
 	      over the default grid 1..1000 GeV, 7 points.
+	  G6  absolute sigma_pb with |t| < M^2 at sqrt(s) = 10, 100 GeV
+	      within [0.97, 1.00] of the exact equivalent-photon integral
+	      (issue #80; the ratio was ~0.49 with eee.c's coupling).
 
 	Options: --lo --hi --n  (log-spaced sqrt(s) grid in GeV, default
 	1, 1000, 7), --calls N (per iteration, default 200000), --iters N
@@ -117,6 +134,19 @@ EEMMINPUT eemminput;
 
 static const double me = 0.000511;	/* electron mass, GeV */
 static const double mpi = 0.135;	/* pi0 mass, GeV */
+static const double alpha_em = 1 / 137.0368;	/* fixed, as eee.c's alpha0 */
+static const double gam_gg = 7.8e-9;	/* Gamma(pi0 -> gamma gamma), GeV */
+static const double gev2_pb = 0.3893794e9;	/* 1 GeV^-2 in pb */
+
+/* sigma_raw -> pb; see "ABSOLUTE NORMALISATION" above. */
+static double pb_per_raw(void)
+{
+	double pi = acos(-1.0);
+	double g2 = 64 * pi * gam_gg / (mpi * mpi * mpi);
+	double e4 = 16 * pi * pi * alpha_em * alpha_em;
+
+	return g2 * e4 * 0.25 / pow(2 * pi, 5) * gev2_pb;
+}
 
 /* Cuts live in file-scope statics because vegas() calls fcn(double *)
    with no user-data pointer.  Zero means "cut off". */
@@ -255,6 +285,28 @@ static int do_check(long calls, int iters)
 			good = 0;
 	ok &= gate("G4 uncut sigma/V_LL increases with s", good);
 
+	/* G6: absolute pb with |t1|,|t2| < M^2 against the exact EPA
+	   integral (pi0_ww_law.py section 4: 1219.03 pb at 10 GeV,
+	   3028.87 pb at 100 GeV).  The EPA ignores the Q^2 dependence of
+	   gamma* gamma* -> pi0, so kinc2/EPA = 0.982, 0.990 here, rising
+	   to 1 like O(1/Lambda); with eee.c's g^2 it was 0.491, 0.495. */
+	cut_tmax = mpi * mpi;
+	for (i = 0; i < 2; i++) {
+		static const double sq6[2] = {10.0, 100.0};
+		static const double epa6[2] = {1219.03, 3028.87};
+		double pb, r;
+		char buf[128];
+
+		run_point(sq6[i], calls, iters, &sg[i], &eg[i], &chi2);
+		pb = sg[i] * pb_per_raw();
+		r = pb / epa6[i];
+		snprintf(buf, sizeof buf,
+			 "G6 |t|<M^2 sqrt_s=%g: %.1f pb vs EPA %.1f pb (ratio %.4f)",
+			 sq6[i], pb, epa6[i], r);
+		ok &= gate(buf, r >= 0.97 && r <= 1.0);
+	}
+	cut_tmax = 0;
+
 	printf("%s: xsec_pi0_vegas\n", ok ? "PASS" : "FAIL");
 	return ok ? 0 : 1;
 }
@@ -303,17 +355,19 @@ int main(int argc, char **argv)
 
 	printf("# cuts: tmin=%g tmax=%g thmin=%g  calls=%ld iters=%d\n",
 	       cut_tmin, cut_tmax, cut_thmin, calls, iters);
-	printf("# sigma_raw is in raw/2s units, NOT pb (normalisation open)\n");
-	printf("%10s %10s %14s %10s %6s %14s %12s\n", "sqrt_s", "Lambda",
-	       "sigma_raw", "err", "chi2", "V_LL", "ratio");
+	printf("# sigma_raw in raw/2s units; sigma_pb = sigma_raw * %.6e\n"
+	       "# (pointlike pi0 gamma gamma vertex, Gamma = 7.8 eV, fixed alpha)\n",
+	       pb_per_raw());
+	printf("%10s %10s %14s %10s %6s %14s %12s %12s\n", "sqrt_s", "Lambda",
+	       "sigma_raw", "err", "chi2", "V_LL", "ratio", "sigma_pb");
 	for (i = 0; i < n; i++) {
 		double sq = grid_point(lo, hi, n, i), sig, err, chi2, v;
 
 		run_point(sq, calls, iters, &sig, &err, &chi2);
 		v = vll(sq * sq);
-		printf("%10.4g %10.4f %14.6e %10.2e %6.2f %14.6e %12.6e\n",
+		printf("%10.4g %10.4f %14.6e %10.2e %6.2f %14.6e %12.6e %12.6g\n",
 		       sq, log(sq * sq / (mpi * mpi)), sig, err, chi2, v,
-		       sig / v);
+		       sig / v, sig * pb_per_raw());
 		fflush(stdout);
 	}
 	return 0;

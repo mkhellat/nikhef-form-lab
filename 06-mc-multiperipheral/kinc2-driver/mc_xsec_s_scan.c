@@ -43,7 +43,9 @@
 	fixed 30 mrad electron-angle cut gives a flat raw/2s value of about
 	1300 from 30 GeV to 100 TeV (gate G5 of `make check-xsec-pi0`); a
 	fixed |t|min cut does not flatten it. The absolute pi0
-	normalisation, a factor 2, is still open.)
+	normalisation is settled (issue #80): eee.c's g^2 = 32 pi Gamma/M^3
+	must be 64 pi Gamma/M^3, and with the (2 pi)^-5 eee.c omits,
+	xsec_pi0_vegas prints pb; see its header.)
 
 	Depends on the vendored kinc2 sources in ../kinc2/ (see
 	../kinc2/README.md), exactly like scan_pi0_scaling.c and
