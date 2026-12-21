@@ -869,8 +869,15 @@ $n_{\mathrm{acc}}=3\,906\,245$) from both the stable and the
 \texttt{peripp} backend, identical since the $M_{12}/M_{21}$ sign fix
 (issue~\#66). It is gated against the published value
 $119.555\pm0.019\,\mathrm{nb}$ (twophoton.pdf, p.~10) within
-$\max(3\,\mathrm{sd},1\%)$; the $+0.10\%$ offset is several quoted sd
-and its cause is not pinned down. The archive run at
+$\max(3\,\mathrm{sd},1\%)$. The $+0.10\%$ offset is several quoted sd,
+but it is not in our integration: $10^8$ points give
+$119.676\pm0.004\,\mathrm{nb}$, and runs with many seeds and budgets
+neither drift nor show a spread larger than the quoted sd. Physical
+constants of the paper's era each move $\sigma$ by at most $3\times10^{-5}$.
+A muon mass rounded to $0.1057\,\mathrm{GeV}$
+($d\ln\sigma/d\ln m_\mu=-2.28$) gives $119.566\,\mathrm{nb}$,
+consistent with the paper. This is the likely cause, but the paper
+does not state its masses (issue~\#78). The archive run at
 $E_{\mathrm{beam}}=150\,\mathrm{GeV}$ (ee.tex:63,
 $299\,822.63\pm284\,\mathrm{pb}$) is reproduced with the archive's
 own random stream to $+9.0\times10^{-5}$, the size of the newer

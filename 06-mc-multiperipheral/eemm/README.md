@@ -126,10 +126,32 @@ The matrix-element backends (`--backend`):
 At `Ebeam = 15` the stable and peripp backends are gated against the
 paper value 119.555 ± 0.019 nb (twophoton.pdf, PDF p.10) within
 max(3 sd, 1%). Both give the same σ, about 119.67 nb: about 0.1%
-high, several quoted sd, cause not pinned down. The archive run at
+high, several quoted sd. The archive run at
 `Ebeam = 150` (ee.tex:63, 299822.63 ± 284 pb) is gated too, see
 "Energy scan" below: it agrees to 9.0e-5, the size of our newer ħc and
 muon mass.
+
+**Why 0.1% above the paper (issue #78).** The offset is not in our
+integration:
+
+- One run of 10⁷ calls × 10 iterations gives 119.676 ± 0.004 nb.
+- Ten seeds each at 100k, 400k and 500k calls × 10, at 50k × 100 and
+  25k × 200 all average 119.66 to 119.68 nb.
+- The spread over seeds matches the quoted sd from 400k calls up.
+  There is no drift with the budget.
+
+The paper's own statistics look like ours: about 5 million points and
+± 0.019 nb, where our 500k × 10 gives ± 0.020 nb. The paper also says
+earlier programs gave between 119 and 120 nb.
+
+Constants of the paper's era do not close the gap. σ goes as α⁴ and
+(ħc)², with d ln σ / d ln m_μ = −2.28 and d ln σ / d ln m_e = −0.22.
+The 1980s values of α, ħc, m_e and m_μ each move σ by 3e-5 or less.
+
+A muon mass rounded to 0.1057 GeV would close it: we then get
+119.566 nb, 0.5 sd from 119.555. The paper does not state its masses,
+so this is the most likely explanation, not a proven one. The paper
+is NIKHEF-H/82-15 (1982), not the archive's `twopho.c`.
 
 ## Checks
 
@@ -435,8 +457,11 @@ when |t| is near 1e-15 GeV².
 Read these before trusting a stable-backend σ with cuts.
 
 - **+0.10% against 119.555 nb.** Both stable and peripp give about
-  119.67 nb, about 0.1% high and several quoted sd; the cause is not
-  pinned down. See [Physics and normalisation](#physics-and-normalisation).
+  119.67 nb, about 0.1% high and several quoted sd. Our integral is
+  stable at 119.676 ± 0.004 nb, so the offset is on the paper's side.
+  The likely cause is a muon mass rounded to 0.1057 GeV, which gives
+  119.566 nb; this is not proven. See
+  [Physics and normalisation](#physics-and-normalisation).
 - **`--tag` without `--theta-tag` is silently a no-op.** See
   [Acceptance cuts](#acceptance-cuts).
 - **Optimistic histogram errors** in bins dominated by a few large
