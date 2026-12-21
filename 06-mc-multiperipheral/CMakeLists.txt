@@ -103,6 +103,15 @@ target_include_directories(digit_loss_eemm_cdc PRIVATE
 target_link_libraries(digit_loss_eemm_cdc PRIVATE kinc2 ${MUMU_MATH_LIBS})
 add_test(NAME digit_loss_eemm_cdc COMMAND $<TARGET_FILE:digit_loss_eemm_cdc>)
 
+# pi0 |M|^2 (vendored pi0.c + issue #82 erratum) vs an explicit trace.
+add_executable(check_pi0_trace ${DRIVER_DIR}/check_pi0_trace.c
+  ${DRIVER_DIR}/pi0_corrected.c)
+target_link_libraries(check_pi0_trace PRIVATE kinc2 ${MUMU_MATH_LIBS})
+add_test(NAME check_pi0_trace COMMAND $<TARGET_FILE:check_pi0_trace>)
+set_tests_properties(check_pi0_trace PROPERTIES
+  PASS_REGULAR_EXPRESSION "PASS: check_pi0_trace" FAIL_REGULAR_EXPRESSION "FAIL"
+  TIMEOUT 60)
+
 # ---- VEGAS drivers (vegas/ copy) ----
 
 add_library(vegas_lib STATIC ${MUMU_ROOT}/vegas/vegas.c)
@@ -119,7 +128,10 @@ set_tests_properties(vegas_toy PROPERTIES
   TIMEOUT 60)
 
 # pi0 2->3 VEGAS scan; --check exit status is the verdict (~11 s locally).
-add_executable(xsec_pi0_vegas ${DRIVER_DIR}/xsec_pi0_vegas.c)
+# pi0_corrected.c adds the pi0.c part4 erratum (issue #82); kinc2/ stays
+# verbatim.
+add_executable(xsec_pi0_vegas ${DRIVER_DIR}/xsec_pi0_vegas.c
+  ${DRIVER_DIR}/pi0_corrected.c)
 target_link_libraries(xsec_pi0_vegas PRIVATE kinc2 vegas_lib ${MUMU_MATH_LIBS})
 add_test(NAME xsec_pi0_vegas
   COMMAND $<TARGET_FILE:xsec_pi0_vegas> --check --calls 300000 --iters 10)
