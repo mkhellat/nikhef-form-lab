@@ -402,8 +402,10 @@ The rows are reproduced by section 5 of `scripts/pi0_ww_law.py`, which
 embeds ten pinned uncut VEGAS values (cited to their driver runs). The
 $\sqrt s=1,10,100,1000$ rows were re-confirmed with the merged
 driver in 2026-11. $p$ is computed between consecutive rows. MC/LL uses
-the LL constant $\pi^2$ (raw/2s per unit $V$), which assumes the factor ½
-discussed below. Its *level* is therefore provisional. Its *trend* is not.
+the LL constant $\pi^2$ (raw/2s per unit $V$). That is the EPA leading
+log $8\alpha^2\Gamma/M^3$ in kinc2 units with the corrected
+$g^2=64\pi\Gamma/M^3$ (issue #80, see below), so the level is no longer
+provisional.
 
 ```
   sqrt(s)/GeV  Lambda   sigma_raw(MC)   MC/LL   p_MC    p_LL
@@ -500,28 +502,85 @@ $t_1\sim10^{-11}$. That is not repeated here.
 
 #### Still open: absolute normalisation
 
-Two things are still unresolved.
+Two things were unresolved. The first is now settled (issue #80).
 
-1. **The absolute $\pi^0$ normalisation.** First put back the
-   $(2\pi)^{-5}$ phase-space factor that `eee.c`'s `overallconstant`
-   lacks (`kinc2/eee.c:27-28`). Then compare kinc2 with a numerical
-   equivalent-photon (EPA) integral, restricted to
-   $|t_1|,|t_2|<M^2$, the region where the EPA with $Q^2_{\max}=M^2$ is
-   the right comparison. The ratio kinc2/EPA is 0.475, 0.491, 0.495 and
-   0.497 at $\sqrt s=1,10,100,1000\,$GeV (section 4 of
-   `scripts/pi0_ww_law.py`, which uses seven pinned VEGAS values from 1
-   to 1000 GeV and asserts only that the ratio lies in $[0.47,0.50]$ and
-   rises monotonically). That
-   is consistent with exactly ½ asymptotically, approached as
-   $O(1/\Lambda)$. It is not shown to be exactly ½ at finite $s$. Where
-   the factor 2 belongs is unresolved. It could be `eee.c`'s
-   $g^2=7.8\times10^{-9}\cdot32\pi/M^3$ (`eee.c:21`), or `pi0.c`'s
-   spin-sum/averaging convention. The uncut comparison against an EPA with
-   $Q^2_{\max}\sim s$ gives 0.36 to 0.28 and is *not* a clean test,
-   because the transverse-photon EPA formula does not model the pointlike
-   $|t|\sim s$ tail. A missing factor 2 is a constant, so it cannot
-   change any of the scaling conclusions above. Until it is settled, the
-   driver prints no picobarns (`xsec_pi0_vegas.c:36-42`).
+1. **The absolute $\pi^0$ normalisation (resolved 2026-12, issue #80).**
+   kinc2 came out at 0.475, 0.491, 0.495, 0.497 of the exact
+   equivalent-photon (EPA) integral at $\sqrt s=1,10,100,1000\,$GeV
+   (with $|t_1|,|t_2|<M^2$ and the $(2\pi)^{-5}$ that `eee.c`'s
+   `overallconstant` lacks put back). The factor 2 is in `eee.c:21`,
+   $g^2=7.8\times10^{-9}\cdot32\pi/M^3$. Each factor was checked separately:
+   - **Coupling and width.** For the amplitude
+     $g\,\varepsilon^{\mu\nu\rho\sigma}e_{1\mu}k_{1\nu}e_{2\rho}k_{2\sigma}$
+     the photon-polarisation sum is
+     $-2g^2[k_1^2k_2^2-(k_1\!\cdot\!k_2)^2]=g^2M^4/2$. With the
+     identical-photon factor ½ and the massless two-body phase space
+     $1/(8\pi)$,
+     $\Gamma=\tfrac12\cdot\tfrac1{2M}\cdot\tfrac{g^2M^4}{2}\cdot\tfrac1{8\pi}
+     =g^2M^3/(64\pi)$, so $g^2=64\pi\Gamma/M^3$. This is the standard
+     result: Bernstein & Holstein, Rev. Mod. Phys. 85 (2013) 49,
+     [arXiv:1112.4809](https://arxiv.org/abs/1112.4809), eq. (71),
+     $\Gamma=\alpha^2M^3/(64\pi^3F_\pi^2)$ for the amplitude
+     $g=\alpha/(\pi F_\pi)$. `eee.c`'s $32\pi$ drops the
+     identical-photon ½.
+   - **$\sigma(\gamma\gamma\to\pi^0)$.** The same $g$, averaged over the
+     4 photon helicities, gives
+     $\sigma=\frac{1}{2M^2}\cdot\frac14\cdot\frac{g^2M^4}{2}\cdot2\pi\,
+     \delta(W^2-M^2)=8\pi^2\frac{\Gamma}{M}\delta(W^2-M^2)$ with
+     $g^2=64\pi\Gamma/M^3$. This is the standard narrow-resonance form
+     with $2J+1=1$, and it is what section 4 of `scripts/pi0_ww_law.py` uses.
+   - **The EPA flux.** Section 4 uses
+     $n(x)=\frac{\alpha}{2\pi x}\bigl[(1+(1-x)^2)\ln\frac{Q^2_{\max}}{Q^2_{\min}}
+     -2(1-x)(1-\frac{Q^2_{\min}}{Q^2_{\max}})\bigr]$ with
+     $Q^2_{\min}=m_e^2x^2/(1-x)$. That is the improved Weizsäcker-Williams
+     spectrum (Frixione, Mangano, Nason, Ridolfi, Phys. Lett. B319 (1993)
+     339), whose $2m_e^2x(1/Q^2_{\max}-1/Q^2_{\min})$ term is the second
+     bracket. The prefactor $\alpha/2\pi$ is right; there is no factor 2 here.
+   - **`pi0.c`'s $|\mathcal M|^2$.** An explicit trace
+     $L_1^{\mu\alpha}L_2^{\rho\beta}E_{\mu\rho}E_{\alpha\beta}/(t_1t_2)^2$,
+     with $L=\mathrm{Tr}[(\not p'\pm m)\gamma(\not p\pm m)\gamma]$ and
+     $E^{\mu\rho}=\varepsilon^{\mu\nu\rho\sigma}q_{1\nu}q_{2\sigma}$ in
+     50-digit arithmetic, was evaluated at 48 `orient()` points
+     ($\sqrt s=1,10\,$GeV, and $m_e\times10^{\pm1}$ at 1 GeV). It agrees
+     with `pi0(0)` up to one term. `pi0.c` therefore returns the spin
+     *sum* over all four lepton spins, and the ¼ average in `eee.c`'s
+     `ipow(19732,2)*0.25` is right. The one term that differs is a small
+     bug of its own: `pi0.c:12` has `part4 = -4*tt*la/(tt*tt)`, but
+     formula (3.2) contracts
+     $\varepsilon^{q_1q_2\mu\nu}\varepsilon_{q_1q_2\mu\nu}=2\lambda$, so it
+     needs $-8$. The difference is exactly $4\lambda/(t_1t_2)$ at every
+     point. It changes $\sigma$ by $+0.16\%$ at 1 GeV, $+0.03\%$ at
+     10 GeV, $+0.02\%$ at 100 GeV uncut, under $0.01\%$ with $|t|<M^2$,
+     and $+0.37\%$ on the 30 mrad plateau. The vendored file is left
+     verbatim.
+   - **Phase space.** Integrating `orient()`'s `dj` alone over the unit
+     cube gives $\int\prod d^3p/(2E)\,\delta^4=R_3$ to $4\times10^{-5}$
+     (1.05313 vs exact 1.05318 at 1 GeV, 122.980 vs 122.983 at 10 GeV), so
+     the $(2\pi)^{-5}$ is indeed missing from `overallconstant`.
+
+   With $g^2=64\pi\Gamma/M^3$, kinc2/EPA becomes 0.950, 0.982, 0.990,
+   0.994 at 1, 10, 100, 1000 GeV. It rises to 1 like $O(1/\Lambda)$,
+   because the EPA ignores the $Q^2$ dependence of
+   $\gamma^*\gamma^*\to\pi^0$. `xsec_pi0_vegas` now prints
+   $\sigma$ in pb, and gate G6 checks the ratio. With a pointlike vertex,
+   $\Gamma=7.8\,$eV and fixed $\alpha$:
+
+   | $\sqrt s$ | $\sigma(\lvert t\rvert<M^2)$ | uncut | $\theta\ge30\,$mrad |
+   |---|---|---|---|
+   | 1 GeV | 242.6 pb | 291.2 pb | |
+   | 10 GeV | 1197.3 pb | 1688.9 pb | |
+   | 100 GeV | 2998 pb | 4669 pb | 69.3 pb |
+   | 1000 GeV | 5844 pb | 9729 pb | |
+
+   The VEGAS errors are below 0.03%. The $\Gamma$ input carries about
+   1.5% (PDG $\Gamma_{\gamma\gamma}\approx7.8\pm0.1\,$eV). The uncut
+   column has no $\pi^0$ form factor, so it overestimates the physical
+   rate in the $|t|\gg M^2$ tail; the $|t|<M^2$ column is the trustworthy
+   one. As a leading-log sanity check, the classic
+   $\sigma\approx(16\alpha^2\Gamma/M^3)\ln^2(E/m_e)f(M/2E)$ with
+   $f(z)=(2+z^2)^2\ln(1/z)-(1-z^2)(3+z^2)$ gives 1263 pb at 10 GeV. That
+   lies between the cut and uncut values, where the old normalisation
+   (599 and 844 pb) did not.
 2. **The $O(1/\Lambda)$ coefficients** behind the MC/LL ratio rising
    toward 1, and the constant of the angle-cut plateau, have not been
    derived. Both are known only numerically.
@@ -553,12 +612,14 @@ Two things are still unresolved.
   A fixed $|t|\ge t_0$ cut does *not* give a flat result. It still grows,
   because the pointlike tail extends to $|t|\sim s$. See
   [Acceptance cuts](#acceptance-cuts-what-makes-the-cross-section-decent).)**
-- **Still open (2026-11):** the absolute $\pi^0$ normalisation. With
-  $(2\pi)^{-5}$ restored (missing from `eee.c:27-28`), kinc2 comes out at
-  ½ of the EPA prediction (0.475 rising to 0.497 over 1 GeV to 1 TeV, with
-  $|t|<M^2$). It is not settled whether the factor 2 belongs in `eee.c`'s
-  `g2` or in `pi0.c`'s spin sum. It does not depend on $s$, so the
-  scaling results are unaffected.
+- **Resolved (2026-12, issue #80):** the absolute $\pi^0$ normalisation.
+  The factor 2 is `eee.c:21`'s $g^2=32\pi\Gamma/M^3$, which drops the
+  identical-photon ½. The correct value is $g^2=64\pi\Gamma/M^3$. With
+  it, and with the $(2\pi)^{-5}$ that `eee.c:27-28` lacks, kinc2/EPA goes
+  from 0.950 to 0.994 over 1 GeV to 1 TeV ($|t|<M^2$), and
+  $\sigma(|t|<M^2)=1197\,$pb at 10 GeV. See
+  [Still open: absolute normalisation](#still-open-absolute-normalisation),
+  item 1.
 - **Still open (2026-11):** the $O(1/\Lambda)$ corrections to the LL law
   (the MC/LL ratio is 0.61 at 3 GeV and 0.83 at 1 TeV) and the value of
   the angle-cut plateau (the naive LL estimate of about 1950 vs the
