@@ -55,17 +55,16 @@
 		cc -Wall -g -I../kinc2 -c ../kinc2/orient.c ../kinc2/pickin.c \
 			../kinc2/mapt.c ../kinc2/mapw.c ../kinc2/mapla.c \
 			../kinc2/ipow.c ../kinc2/iipow.c ../kinc2/ranf.c \
-			../kinc2/pi0.c
+			../kinc2/pi0.c pi0_corrected.c
 		cc -Wall -g -I../kinc2 -c mc_xsec_s_scan.c
 		cc -o mc_xsec_s_scan *.o -lm
 		./mc_xsec_s_scan
 */
 
 #include "axolib.h"
+#include "pi0_corrected.h"
 #include <stdio.h>
 #include <stdlib.h>
-
-double pi0(int par);
 
 EEMMINPUT eemminput;
 
@@ -102,7 +101,7 @@ int main(void)
 			double m2;
 
 			if (dj == 0) continue;
-			m2 = pi0(0);
+			m2 = pi0_corrected(0);	/* pi0.c + issue #82 erratum */
 			if (m2 < 0) continue;  /* eepi.c treats this as a bad point too */
 			sum += dj * m2;
 			good++;
