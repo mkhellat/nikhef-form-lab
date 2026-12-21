@@ -15,13 +15,15 @@ Levi-Civita↔poly transcription.
 | `mumu_schouten_c1.frm` | Appendix-C toolkit: εε norm, biline, Schouten rewrite | `NnormCheck=Biline=SchCheck=0` |
 | `mumu_schouten_c2_c14.frm` | App-C reductions (C.4)/(C.8)/(C.9)/(C.13)/(C.14) | `DiffC4…DiffC14=0` |
 | `mumu_mij.frm` | (3.11) $M_{ij}$ Levi-Civita form vs closed poly | `DiffM11…DiffM22=0` |
-| `Makefile` | `make check` = Ward + App-C + $M_{ij}$ | exit 0 |
+| `pi0_trace.frm` | π⁰ spin-summed trace vs `kinc2/pi0.c` Gram form (issue #82) | `Eps2=Diff8=Rest4=0` |
+| `Makefile` | `make check` = Ward + App-C + $M_{ij}$ + π⁰ | exit 0 |
 
 ```bash
 make check          # Ward + schouten + appC + mij
 make schouten       # Appendix-C toolkit only
 make appC           # (C.4)/(C.8)/(C.9)/(C.13)/(C.14) only
 make mij            # (3.11) M_ij transcription only
+make pi0            # pi0 |M|^2 trace vs pi0.c (issue #82)
 make naive          # optional inspection of S
 ```
 
@@ -50,6 +52,23 @@ and as a closed `*poly` (matching `eval_mij.h` / the report). Locked map:
 - `Tr` matches Python/C; FORM biline $= -$ Python biline; `eps3sq` $=$
   $-$ FORM three-index `e_*e_`; Python `chain3` $= -$ FORM
   `e_(p1,q1,Q,m)*e_(p2,q2,m,Q)`; four-index `e_*e_` $=$ det Gram.
+
+## π⁰ matrix element (issue #82)
+
+`pi0_trace.frm` takes the two lepton traces of Vermaseren (III.1),
+contracts them with the two vertex tensors $\varepsilon_{\mu q_1\rho q_2}$
+and reduces the result to Gram determinants of $(p_1,q_1,p_2,q_2)$,
+written out by hand (all lepton masses kept). In Minkowski metric
+
+$$T=-64G_4-16t_2G_3(p_1,q_1,q_2)-16t_1G_3(q_1,p_2,q_2)-8t_1t_2G_2,$$
+
+with $G_2=t_1t_2-(q_1\cdot q_2)^2$, which is `pi0.c`'s `la`. `pi0.c:12`
+has $-4$ in place of $-8$: (III.2) multiplies
+$\varepsilon^{q_1q_2\mu\nu}\varepsilon_{q_1q_2\mu\nu}=2G_2$ (`Eps2 = 0`)
+by $-4$, and the code wrote `la` for the double contraction, dropping
+the $2!$. `kinc2-driver/check_pi0_trace` checks the same thing
+numerically, against an explicit trace built from `orient()`'s
+4-vectors.
 
 ## What is / is not claimed here
 
