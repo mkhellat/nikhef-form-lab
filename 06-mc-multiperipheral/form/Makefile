@@ -6,8 +6,9 @@ NAIVE = mumu_naive.frm
 SCHOUTEN = mumu_schouten_c1.frm
 APPC = mumu_schouten_c2_c14.frm
 MIJ = mumu_mij.frm
+PI0 = pi0_trace.frm
 
-.PHONY: all check ward naive schouten appC mij clean
+.PHONY: all check ward naive schouten appC mij pi0 clean
 
 all: check
 
@@ -74,7 +75,25 @@ mij:
 	  exit 1; \
 	fi
 
-check: $(WARD) $(SCHOUTEN) $(APPC) $(MIJ)
+# pi0 |M|^2: explicit trace vs pi0.c's Gram form (issue #82: -8, not -4).
+pi0:
+	@out=$$(mktemp); \
+	$(FORM) $(PI0) > $$out 2>&1; \
+	ok=1; \
+	grep -qE '^[[:space:]]+Eps2 = 0;' $$out || ok=0; \
+	grep -qE '^[[:space:]]+Diff8 = 0;' $$out || ok=0; \
+	grep -qE '^[[:space:]]+Rest4 = 0;' $$out || ok=0; \
+	if [ $$ok -eq 1 ]; then \
+	  echo "PASS: pi0_trace.frm"; \
+	  rm -f $$out; \
+	else \
+	  echo "FAIL: expected Eps2=Diff8=Rest4=0;" >&2; \
+	  sed -n '1,160p' $$out >&2; \
+	  rm -f $$out; \
+	  exit 1; \
+	fi
+
+check: $(WARD) $(SCHOUTEN) $(APPC) $(MIJ) $(PI0)
 	@out=$$(mktemp); \
 	$(FORM) $(WARD) > $$out 2>&1; \
 	if grep -q 'Sg = 0;' $$out; then \
@@ -89,6 +108,7 @@ check: $(WARD) $(SCHOUTEN) $(APPC) $(MIJ)
 	@$(MAKE) --no-print-directory schouten
 	@$(MAKE) --no-print-directory appC
 	@$(MAKE) --no-print-directory mij
+	@$(MAKE) --no-print-directory pi0
 
 clean:
 	rm -f *.log
