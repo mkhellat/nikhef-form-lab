@@ -205,8 +205,12 @@ of `make -C 06-mc-multiperipheral/kinc2-driver check-xsec-pi0`). A
 fixed $|t|_{\min}$ cut does *not* flatten it, because the pointlike
 tail reaches $|t|\sim s$. `mc_xsec_s_scan.c` was importance-sampled all
 along (`pickin.c` maps $t_1,t_2$ as $dt/t$ and $s_2$ as $ds_2/s_2$) and
-agrees with VEGAS to about 0.1%. Still open: the absolute $\pi^0$
-normalisation, a factor 2.)** The earlier wording above is kept for
+agrees with VEGAS to about 0.1%. The absolute $\pi^0$
+normalisation is settled too (2026-12, issue #80): `eee.c`'s coupling
+$g^2=32\pi\Gamma/M^3$ drops the identical-photon ½ and must be
+$64\pi\Gamma/M^3$, which gives $\sigma(\lvert t\rvert<M^2)\approx1197\,$pb
+at $\sqrt s=10\,$GeV, within 2% of the equivalent-photon value
+(gate G6).)** The earlier wording above is kept for
 the record. See
 [`notes/topic5-s-scaling-pi0.md`](notes/topic5-s-scaling-pi0.md) and
 [`notes/topic4-pseudoscalar-coupling.md`](notes/topic4-pseudoscalar-coupling.md).
