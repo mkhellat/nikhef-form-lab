@@ -27,8 +27,9 @@
 	    f(r) = dj(r) * |M|^2_pi0 / (2 s)         r in the 4D unit cube
 
 	where dj is the phase-space Jacobian returned by orient() and
-	|M|^2 comes from pi0(0).  The flux factor 1/(2s) is the one in
-	eee.c's overallconstant.  The coupling uses a FIXED alpha (nothing
+	|M|^2 comes from pi0_corrected(0): the vendored pi0(0) plus the
+	part4 erratum of issue #82 (see pi0_corrected.c).  The flux factor
+	1/(2s) is the one in eee.c's overallconstant.  The coupling uses a FIXED alpha (nothing
 	in this integrand runs alpha), unlike eee.c, so the s-dependence
 	below is pure phase-space/matrix-element and not vacuum polarisation.
 	The integral is called sigma_raw and is in "raw/2s" units.
@@ -51,10 +52,12 @@
 	    trace normalisation was checked against an explicit trace).
 	The 19732^2*0.25 of eee.c already has the 1/4 and the pb conversion.
 	Gate G6 below checks sigma_pb against the exact equivalent-photon
-	integral of ../scripts/pi0_ww_law.py (section 4).  Known residual:
-	pi0.c:12 has -4*tt*la where Vermaseren's formula (3.2) needs -8
-	(eps^{q1 q2 mu nu} eps_{q1 q2 mu nu} = 2 la); this vendored term
-	is kept, and it changes sigma by < 0.2 % (0.4 % with --thmin).
+	integral of ../scripts/pi0_ww_law.py (section 4).  pi0.c:12 has
+	-4*tt*la where Vermaseren's formula (III.2) needs -8
+	(eps^{q1 q2 mu nu} eps_{q1 q2 mu nu} = 2 la, issue #82); the
+	vendored file is kept verbatim and pi0_corrected() adds the
+	missing term (+0.16 % uncut at 1 GeV, +0.35 % with --thmin 0.030,
+	< 0.01 % with |t| < M^2).  check_pi0_trace guards it.
 
 	CUTS (applied as a veto right after orient(), so cut points simply
 	contribute zero; vegas then adapts to the allowed region):
@@ -93,7 +96,8 @@
 	CHECK MODE (--check; used by `make check-xsec-pi0`, exit status 0/1):
 	  G5  --thmin 0.030 at sqrt(s) = 30, 100, 1000 GeV: sigma flat, each
 	      within max(3 combined sd, 0.5 %) of the 1000 GeV value
-	      (long runs give 1300.8 +- 0.4 from 30 GeV to 100 TeV).
+	      (1e6 x 10 runs give 1303.8, 1305.3, 1305.5 +- 0.24 at 30,
+	      173, 1000 GeV; 1300.8 before the issue #82 erratum).
 	  G2  uncut sigma at 1, 10, 100 GeV within 0.3 % of the
 	      plain-random-point (dt/t-mapped) numbers from
 	      mc_xsec_s_scan (2M points, srand 12345, run once and
@@ -118,17 +122,17 @@
 			xsec_pi0_vegas.c ../vegas/vegas.c \
 			../kinc2/orient.c ../kinc2/pickin.c ../kinc2/mapt.c \
 			../kinc2/mapw.c ../kinc2/mapla.c ../kinc2/ipow.c \
-			../kinc2/iipow.c ../kinc2/ranf.c ../kinc2/pi0.c -lm
+			../kinc2/iipow.c ../kinc2/ranf.c ../kinc2/pi0.c \
+			pi0_corrected.c -lm
 		./xsec_pi0_vegas --thmin 0.030
 */
 
 #include "axolib.h"
+#include "pi0_corrected.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
-
-double pi0(int par);
 
 EEMMINPUT eemminput;
 
@@ -173,7 +177,7 @@ static double fcn(double *r)
 		if (th3 < cut_thmin || th5 < cut_thmin)
 			return 0;
 	}
-	m2 = pi0(0);
+	m2 = pi0_corrected(0);
 	if (m2 < 0)
 		return 0;		/* eepi.c also drops these */
 	return dj * m2 / (2 * s_now);
@@ -229,10 +233,12 @@ static int do_check(long calls, int iters)
 {
 	/* Reference: mc_xsec_s_scan (plain random points, dt/t-mapped
 	   by pickin, 2M points, srand(12345)),
-	   column raw_avg/(2s), run on this worktree. */
+	   column raw_avg/(2s), run on this worktree with pi0_corrected
+	   (issue #82; with the vendored pi0 they were 5.467718e+03,
+	   3.172604e+04, 8.761212e+04). */
 	static const double ref_sq[3] = {1.0, 10.0, 100.0};
-	static const double ref[3] = {5.467718e+03, 3.172604e+04,
-				      8.761212e+04};
+	static const double ref[3] = {5.476220e+03, 3.173634e+04,
+				      8.762517e+04};
 	static const double g5_sq[3] = {30.0, 100.0, 1000.0};
 	double sig[7], err[7], chi2, sg[3], eg[3];
 	double lo = 1, hi = 1000, ratio[7];
