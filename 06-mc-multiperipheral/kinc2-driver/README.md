@@ -13,7 +13,15 @@ rather than reimplementing them.
 | `make check` | the eemm gates above | exit 0 |
 | `scan_pi0_scaling` | Topic 5 s-scaling of π⁰ formula (3.2) | prints part1..sum table |
 | `check_gram_minors` | Topic 4 naive Gram minors vs stable levi.* | demonstrates digit loss |
-| `mc_xsec_s_scan` | crude MC σ(s) using `orient`+`pi0` | prints s-scan |
+| `mc_xsec_s_scan` | crude MC σ(s) using `orient`+`pi0_corrected` | prints s-scan |
+| `make check-pi0-trace` | `pi0_corrected` vs explicit trace; vendored `pi0` misses exactly the issue #82 term | `PASS: check_pi0_trace` |
+| `make check-xsec-pi0` | the trace guard, then the π⁰ VEGAS gates G2/G4/G5/G6 | `PASS: xsec_pi0_vegas` |
+
+`pi0_corrected.c` is the π⁰ matrix element the σ drivers use: the
+vendored `../kinc2/pi0.c`, unchanged, plus the part4 term it gets
+wrong (`-4*tt*la` must be `-8*tt*la`, issue #82). `scan_pi0_scaling`
+and `check_gram_minors` study the vendored formula itself and keep
+calling `pi0`.
 
 ```bash
 make check            # eemm gates, including the CDC-60 frac_bad
