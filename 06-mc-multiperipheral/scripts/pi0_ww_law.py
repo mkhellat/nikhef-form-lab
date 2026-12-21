@@ -165,9 +165,10 @@ def sigma_epa(s):
 
 
 # sigma_raw (raw/2s units) from `xsec_pi0_vegas --tmax 0.018225` (|t| < M^2),
-# the same numbers as build/upper_cut_M2.txt of the 2026-11 scratch runs.
-VEGAS_CUT_M2 = {1: 4.552087e3, 3: 1.131693e4, 10: 2.246817e4, 30: 3.640923e4,
-                100: 5.630750e4, 300: 7.910257e4, 1000: 1.096675e5}
+# one sqrt(s) per run, re-pinned 2026-12 with the issue #82 part4 erratum
+# (pi0_corrected; shifts below 0.01 %, i.e. within the VEGAS error).
+VEGAS_CUT_M2 = {1: 4.552535e3, 3: 1.131871e4, 10: 2.246939e4, 30: 3.641200e4,
+                100: 5.627118e4, 300: 7.906650e4, 1000: 1.096272e5}
 # raw/2s -> physical units (issue #80): K = g2 e^4/4/(2 pi)^5, with
 #   g2 = 64 pi Gam/M^3  from Gam = g2 M^3/(64 pi) for the amplitude
 #        g eps(e1,k1,e2,k2), photon-pol sum g2 M^4/2, identical-photon 1/2,
@@ -197,12 +198,13 @@ print("      O(1/Lambda) effect: kinc2/EPA -> 1 as s grows.)")
 
 # ------------------------------------------------- 5. MC/LL table
 print("5. MC vs LL, uncut: V = A^2 L + 3 A L^2 + 5/3 L^3, L = ln(s/M^2)")
-# sigma_raw (raw/2s) from `xsec_pi0_vegas` uncut, 200k calls x 10 iters
-# (scratch build/uncut.txt of 2026-11).
-VEGAS_UNCUT = [(1, 5.464931e3), (3, 1.484523e4), (10, 3.170114e4),
-               (30, 5.411427e4), (100, 8.764178e4), (300, 1.275150e5),
-               (1000, 1.825618e5), (1e4, 3.258942e5), (1e5, 5.270260e5),
-               (1e6, 7.959049e5)]
+# sigma_raw (raw/2s) from `xsec_pi0_vegas` uncut, 200k calls x 10 iters,
+# one sqrt(s) per run, re-pinned 2026-12 with the issue #82 part4 erratum
+# (+0.16 % at 1 GeV, +0.03 % at 10 GeV, within the VEGAS error above).
+VEGAS_UNCUT = [(1, 5.473354e3), (3, 1.485276e4), (10, 3.170756e4),
+               (30, 5.412272e4), (100, 8.764540e4), (300, 1.275029e5),
+               (1000, 1.825715e5), (1e4, 3.258402e5), (1e5, 5.270005e5),
+               (1e6, 7.957794e5)]
 # MC/LL uses raw/2s per unit V = sigma_LL/K with sigma_LL = 8 a^2 Gam/M^3 V
 # (the EPA leading log, with the corrected K of section 4).
 norm = 8 * alpha**2 * Gam / M**3 / float(K)
