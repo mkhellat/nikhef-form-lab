@@ -448,12 +448,15 @@ How to read it:
   no remaining log range depends on $s$ and $V$ goes to a constant. This
   is an argument, not a derivation of the constant. The naive LL
   asymptote $\pi^2\ln^3(4/\theta^2)/3\approx1950$ does not match the MC's
-  1300. **Measured:** gate G5 (`xsec_pi0_vegas.c:80`), 30 mrad, re-run
-  2026-11: $\sigma_{\rm raw}=1298.3,\ 1300.8,\ 1301.2$ at
-  $\sqrt s=30,100,1000\,$GeV. A separate re-run gave 1299.9, 1300.7,
-  1297.9 ($\pm0.7$) at $10^3,10^4,10^5\,$GeV. **Flat at about 1300 from
-  30 GeV to 100 TeV.** This is the concrete "decent cross section" check
-  the old open thread asked for.
+  1305. **Measured** (gate G5 in `xsec_pi0_vegas.c`, 30 mrad, corrected
+  matrix element of issue #82, $10^6\times10$ calls):
+  $\sigma_{\rm raw}=1303.8,\ 1305.3,\ 1305.5$ at
+  $\sqrt s=30,173,1000\,$GeV and $1305.60,\ 1305.35,\ 1303.67$
+  ($\pm0.25$) at $10^3,10^4,10^5\,$GeV. **Flat at about 1305 from
+  30 GeV to 100 TeV.** (Before the #82 erratum the same runs gave about
+  1300, e.g. 1298.3, 1300.8, 1301.2 and 1299.9, 1300.7, 1297.9; the
+  fix raises the plateau by $+0.35\%$.) This is the concrete "decent
+  cross section" check the old open thread asked for.
 - **With a physical form factor** (not modelled in `pi0.c`, which is
   pointlike), large $|t|$ would be suppressed. Under a fixed angle cut,
   the minimum $|t|$, about $s\theta^2/4$, then runs into the form-factor
