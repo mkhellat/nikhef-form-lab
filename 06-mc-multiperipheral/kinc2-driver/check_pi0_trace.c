@@ -37,6 +37,7 @@
 #include "pi0_corrected.h"
 #include <stdio.h>
 #include <math.h>
+#include <stdint.h>
 
 double pi0(int par);
 
@@ -127,17 +128,21 @@ static LD trace_msq(LD *t1v, LD *t2v, LD *m4sq)
 	return T / ((*t1v) * (*t1v) * (*t2v) * (*t2v));
 }
 
-/* Fixed LCG so the points do not depend on ranf's state. */
-static double lcg(unsigned long *st)
+/*
+ * Fixed 64-bit LCG so the points do not depend on ranf's state.
+ * uint64_t, not unsigned long: that is 32 bits on Windows (LLP64),
+ * which truncated the state and made every draw ~0 (issue #107).
+ */
+static double lcg(uint64_t *st)
 {
-	*st = (*st * 6364136223846793005UL + 1442695040888963407UL);
+	*st = (*st * 6364136223846793005ULL + 1442695040888963407ULL);
 	return ((*st >> 11) + 0.5) / 9007199254740992.0;
 }
 
 int main(void)
 {
 	static const double sq_list[3] = {1.0, 10.0, 100.0};
-	unsigned long st = 82;
+	uint64_t st = 82;
 	int k, ok = 1;
 
 	eemminput.mu = mpi;
