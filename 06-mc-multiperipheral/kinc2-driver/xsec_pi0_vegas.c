@@ -91,13 +91,23 @@
 	closed form we trust, so V_LL and ratio are printed as nan.  The
 	angular cut is instead characterised by sigma_raw being flat in s
 	(the printed sigma column itself): the cut removes the collinear
-	logarithms so the leading ln(s) growth is gone.
+	logarithms so the leading ln(s) growth is gone.  The value of
+	the plateau is derived in ../scripts/pi0_plateau.py (issue #115):
+	pi^2 [T^3/3 - (3/2) T^2 + 5.665 T - 6.965], T = -ln sin^2(TH/2),
+	or exactly a 4-D massless integral, 1305.72 at 30 mrad (gate G7).
 
 	CHECK MODE (--check; used by `make check-xsec-pi0`, exit status 0/1):
 	  G5  --thmin 0.030 at sqrt(s) = 30, 100, 1000 GeV: sigma flat, each
 	      within max(3 combined sd, 0.5 %) of the 1000 GeV value
 	      (1e6 x 10 runs give 1303.8, 1305.3, 1305.5 +- 0.24 at 30,
 	      173, 1000 GeV; 1300.8 before the issue #82 erratum).
+	  G7  the same 1000 GeV run against the derived plateau
+	      P(0.030) = 1305.72 of ../scripts/pi0_plateau.py (the s ->
+	      infinity, massless limit of this integrand; issue #115),
+	      within max(3 sd, 0.2 %).  2e6 x 10 runs at 316-3162 GeV
+	      give 1305.64, i.e. -0.006 %.  The 0.2 % covers the VEGAS
+	      error at the check budget and the M^2/s term (-0.01 % at
+	      100 GeV, less at 1000 GeV).
 	  G2  uncut sigma at 1, 10, 100 GeV within 0.3 % of the
 	      plain-random-point (dt/t-mapped) numbers from
 	      mc_xsec_s_scan (2M points, srand 12345, run once and
@@ -259,6 +269,21 @@ static int do_check(long calls, int iters)
 		snprintf(buf, sizeof buf,
 			 "G5 thmin=0.030 sqrt_s=%g: %.2f vs %.2f (|d|=%.2f tol=%.2f)",
 			 g5_sq[i], sg[i], sg[2], d, tol);
+		ok &= gate(buf, d <= tol);
+	}
+
+	/* G7: the 1000 GeV value against the derived plateau */
+	{
+		static const double p030 = 1305.72;	/* pi0_plateau.py */
+		double d = fabs(sg[2] - p030);
+		double tol = 3 * eg[2];
+		char buf[128];
+
+		if (tol < 0.002 * p030)
+			tol = 0.002 * p030;
+		snprintf(buf, sizeof buf,
+			 "G7 thmin=0.030 sqrt_s=1000: %.2f vs derived %.2f (|d|=%.2f tol=%.2f)",
+			 sg[2], p030, d, tol);
 		ok &= gate(buf, d <= tol);
 	}
 
