@@ -446,7 +446,7 @@ How to read it:
   $\ln|t|$ window has an $s$-independent width $\ln(4/\theta^2)$. Once
   $M^2\ll s\theta^2/4$, i.e. $\sqrt s\gg2M/\theta$ (9 GeV for 30 mrad),
   no remaining log range depends on $s$ and $V$ goes to a constant. This
-  is an argument, not a derivation of the constant. The naive LL
+  is an argument; the constant is derived in the next bullet. The naive LL
   asymptote $\pi^2\ln^3(4/\theta^2)/3\approx1950$ does not match the MC's
   1305. **Measured** (gate G5 in `xsec_pi0_vegas.c`, 30 mrad, corrected
   matrix element of issue #82, $10^6\times10$ calls):
@@ -457,6 +457,85 @@ How to read it:
   1300, e.g. 1298.3, 1300.8, 1301.2 and 1299.9, 1300.7, 1297.9; the
   fix raises the plateau by $+0.35\%$.) This is the concrete "decent
   cross section" check the old open thread asked for.
+- **The plateau value, derived (issue #115).** At fixed angle every
+  photon has $Q_i^2\ge E E_i'\theta^2\gg M^2,m_e^2$, so as
+  $s\to\infty$ we may set $M=m_e=0$. In units $E=\sqrt s/2=1$ the
+  driver's own integral, $\sigma_{\rm raw}=\frac1{2s}\int d\Phi_3\,m_2$,
+  then contains no scale and depends only on $\theta$:
+  $$P(\theta)=\frac{\pi}{16}\int_0^1\!dy_1\!\int\!\!\int_{\theta_i\ge\theta}\!dc_1\,dc_2
+  \int_0^{2\pi}\!d\phi\;\frac{y_1y_2\,m_2}{J},\qquad
+  J=4-2y_1(1-\hat n_1\!\cdot\!\hat n_2),\quad y_2=\frac{4(1-y_1)}{J}.$$
+  Here $m_2$ is the massless form of the trace
+  $-64G_4-16t_2G_3-16t_1G_3'-8t_1t_2G_2$, given explicitly in
+  [`scripts/pi0_plateau.py`](../scripts/pi0_plateau.py). It agrees with
+  an explicit 40-digit trace to $3\times10^{-16}$. Tensor Gauss-Legendre
+  quadrature gives $P(0.030)=1305.72$ (converged to $10^{-6}$). Against
+  VEGAS ($2\times10^6\times10$ calls, mean of $\sqrt s=316$–$3162\,$GeV):
+
+  | $\theta$ | $T$ | $\pi^2T^3/3$ | $P(\theta)$ | VEGAS | $P$/VEGAS$-1$ |
+  |---|---|---|---|---|---|
+  | 3 mrad | 13.005 | 7235 | 5390.12 | 5389.21 | +0.017 % |
+  | 10 mrad | 10.597 | 3915 | 2775.87 | 2776.04 | −0.006 % |
+  | 30 mrad | 8.400 | 1950 | 1305.72 | 1305.64 | +0.006 % |
+  | 100 mrad | 5.992 | 708 | 441.570 | 441.482 | +0.020 % |
+  | 300 mrad | 3.802 | 181 | 109.486 | 109.457 | +0.027 % |
+  | 1 rad | 1.470 | 10.5 | 8.6362 | 8.6317 | +0.052 % |
+
+  The same integral with $\mu^2=4M^2/s$ in $y_2$ also follows the
+  approach to the plateau. At 30 mrad it is within $0.07\%$ of VEGAS at
+  10 GeV and $0.02\%$ at 31.6 and 100 GeV. At 3.16 GeV it is $+0.21\%$
+  high, which is where $m_e=0$ stops being exact.
+
+  **Why 1950 is wrong, factor by factor.** With
+  $T=\ln\frac{2}{1-\cos\theta}$, the expansion is
+  $$P/\pi^2=\tfrac13T^3-\tfrac32T^2+bT+c+O(\theta^2),\qquad b=5.6649,\ c=-6.965.$$
+  A free cubic fit over $\theta=10^{-6}$–$3\times10^{-3}$ returns
+  $0.333334$ and $-1.50008$. $b$ and $c$ are fitted with the first two
+  coefficients fixed, not derived.
+  - $T^3/3$ is the LL volume. In $u_i=\ln(1/x_i)$ and
+    $b_i=\ln\frac{2}{1-\cos\theta_i}\in[0,T]$ the density is flat on
+    $u_1+u_2=\min(b_1,b_2)$, i.e. $x_1x_2s=\max Q_i^2$. That is the
+    off-shell kinematics $W^2=x_1x_2s-|\vec k_{1T}+\vec k_{2T}|^2$, so the
+    pointlike vertex at $Q^2\gg M^2$ is already in the LL counting.
+  - $-\tfrac32T^2$ is the photon splitting function. On the faces
+    $u_i=0$ ($x_i=O(1)$) the density is $\pi^2(1+(1-x)^2)/2$, not $\pi^2$,
+    and $\int_0^1\frac{dx}{x}\bigl[\frac{1+(1-x)^2}{2}-1\bigr]=-\tfrac34$.
+    Each face has area $T^2$, one per photon. At 30 mrad this term is
+    $-1044$.
+  - The $(1-x)$ in $Q^2_{\min}=(1-x)E^2\theta^2$ does not enter at this
+    order. $Q^2_{\max}=(1-x)s$ carries the same factor, so the window is
+    $T$ for every $x$.
+  - The upper $Q^2$ limit (backscattering) is the edge $b_i=0$, where
+    $\min(b)=0$. It has zero LL area, so it first enters at $O(T)$.
+    Numerically, $\theta_i>1\,$rad still carries 9 % of $P(0.030)$, and
+    $\theta_i>2\,$rad 1.6 %.
+  - The improved-WW non-log term
+    $2m_e^2x(1/Q^2_{\max}-1/Q^2_{\min})$ is an electron-mass term. Under
+    the cut it is suppressed by $m_e^2/(E\theta)^2$, so it is absent from
+    the plateau.
+  - The ridge $b_1=b_2$, where the exact $\sin^2\phi$ weight smooths
+    $\min(b_1,b_2)$: by Jensen's formula the $u$ range shifts by
+    $-\tfrac12\min(a_1/a_2,a_2/a_1)$, which gives about $-T$. That is
+    part of $b$ (an $x\to0$ small-angle estimate, not checked on its own).
+
+  At 30 mrad ($T=8.40$) the series runs $1949.6\to905.1$ (NLL)
+  $\to1374.7$ ($bT$) $\to1306.0$ ($c$), against the exact 1305.72. The
+  expansion converges slowly, and for $\theta\gtrsim0.3$ only the integral
+  is usable (the three terms are $+1\%$ off at 300 mrad).
+- **The EPA has no plateau.** The on-shell EPA with the same angle-cut
+  flux, $\sigma_{\rm raw}=\frac{\pi^2}4T^2\int du\,(1+(1-x_1)^2)(1+(1-x_2)^2)$
+  with $x_1x_2s=M^2$, grows like $\pi^2T^2\ln(s/M^2)$. At 30 mrad it gives
+  4952, 8158 and 11364 at 10, 100 and 1000 GeV. The $Q^2$ dependence the
+  EPA drops costs a few percent for $|t|<M^2$ (gate G6). At fixed angle
+  it costs everything: it is what makes $\sigma$ flat.
+- **Gate.** G7 in `xsec_pi0_vegas --check` compares the 1000 GeV,
+  30 mrad run with 1305.72, within $\max(3\,{\rm sd},0.2\%)$.
+- **Unexplained VEGAS drift.** Above $10^4\,$GeV the driver drifts
+  low beyond its quoted errors: 30 mrad gives 1305.01, 1304.76 and
+  1303.42 at $10^4$, $3\times10^4$ and $10^5\,$GeV, while 1 rad already
+  falls from 8.637 at 100 GeV to 8.609 at $10^5\,$GeV. The derived
+  plateau stays flat by construction. A loss of digits in the kinematics
+  at large $s$ is the likely cause, but it has not been investigated.
 - **With a physical form factor** (not modelled in `pi0.c`, which is
   pointlike), large $|t|$ would be suppressed. Under a fixed angle cut,
   the minimum $|t|$, about $s\theta^2/4$, then runs into the form-factor
@@ -499,6 +578,10 @@ $t_1\sim10^{-11}$. That is not repeated here.
   the $p\to1+3/\Lambda$ check (2), the independent grid check (3), the
   exact EPA comparison (4) and the MC/LL table (5). It replaces
   the earlier out-of-repo scratch scripts behind these results.
+- **Also in the repo:** [`scripts/pi0_plateau.py`](../scripts/pi0_plateau.py)
+  (about 25 s, ends with PASS). It has the angle-cut plateau integral, its
+  trace check, the comparison with VEGAS at six angles, the expansion
+  fit and the EPA comparison (issue #115).
 - **Not in the repo:** the VEGAS scan data files (`build/*.txt`). The
   script embeds only pinned values from the uncut scan and the seven EPA
   comparison energies, not the fixed-$t_0$ scan (`build/t001.txt`).
@@ -598,8 +681,12 @@ Two things were unresolved. The first is now settled (issue #80).
    lies between the cut and uncut values, where the old normalisation
    (599 and 844 pb) did not.
 2. **The $O(1/\Lambda)$ coefficients** behind the MC/LL ratio rising
-   toward 1, and the constant of the angle-cut plateau, have not been
-   derived. Both are known only numerically.
+   toward 1 have not been derived and are known only numerically. The
+   constant of the angle-cut plateau has been derived (issue #115, see
+   [Acceptance cuts](#acceptance-cuts-what-makes-the-cross-section-decent)):
+   it is a 4-D massless integral, which reproduces VEGAS to 0.05 % from
+   3 mrad to 1 rad, with expansion
+   $\pi^2(T^3/3-\tfrac32T^2+bT+c)$.
 
 ### Open threads / not yet resolved
 
@@ -637,9 +724,15 @@ Two things were unresolved. The first is now settled (issue #80).
   [Still open: absolute normalisation](#still-open-absolute-normalisation),
   item 1.
 - **Still open (2026-11):** the $O(1/\Lambda)$ corrections to the LL law
-  (the MC/LL ratio is 0.61 at 3 GeV and 0.83 at 1 TeV) and the value of
-  the angle-cut plateau (the naive LL estimate of about 1950 vs the
-  measured 1300). Neither has been derived.
+  (the MC/LL ratio is 0.61 at 3 GeV and 0.83 at 1 TeV). Not derived.
+- **Resolved (2026-12, issue #115):** the value of the angle-cut
+  plateau. It is the $s\to\infty$, massless limit of the same
+  integrand, $P(0.030)=1305.72$ against VEGAS 1305.64. The naive 1950 is
+  only the $T^3/3$ term. The photon splitting function adds $-\tfrac32T^2$
+  ($-1044$), and the fitted $bT+c$ terms restore $+401$.
+  [`scripts/pi0_plateau.py`](../scripts/pi0_plateau.py) checks it at six
+  angles, and gate G7 checks it in the driver. Still not derived: $b$
+  and $c$ in closed form.
 - **Closed (2026-12):** the LL volumes, the MC/LL table and the EPA ratio
   are now reproducible from the repo with `scripts/pi0_ww_law.py`. Still
   not reproducible from the repo: the fixed-$t_0$ VEGAS scan data.
