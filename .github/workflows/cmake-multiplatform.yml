@@ -197,6 +197,11 @@ jobs:
       - name: pi0_ww_law.py
         run: python3 pi0_ww_law.py
 
+      # Derived 30 mrad (and 3 mrad .. 1 rad) plateau of the pi0 cross
+      # section vs pinned VEGAS values (issue #115).  ~25 s.
+      - name: pi0_plateau.py
+        run: python3 pi0_plateau.py
+
       # Ward identity on the amplitude: exits 0 either way, so check the
       # verdict line.  ~1 s.
       - name: mumu_gauge_check.py
