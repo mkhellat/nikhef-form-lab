@@ -21,8 +21,10 @@
 	    the beam by an angular cut (--thmin).
 
 	INTEGRAND (identical conventions to mc_xsec_s_scan.c, no
-	re-derivation of any kinematics or matrix element; orient(), pickin()
-	and pi0() are the vendored ../kinc2/ routines):
+	re-derivation of any kinematics or matrix element; orient() and
+	pi0() are the vendored ../kinc2/ routines, pickin() is
+	pickin_corrected.c, i.e. ../kinc2/pickin.c with its s2-root
+	erratum fixed, issue #125):
 
 	    f(r) = dj(r) * |M|^2_pi0 / (2 s)         r in the 4D unit cube
 
@@ -105,9 +107,16 @@
 	      P(0.030) = 1305.72 of ../scripts/pi0_plateau.py (the s ->
 	      infinity, massless limit of this integrand; issue #115),
 	      within max(3 sd, 0.2 %).  2e6 x 10 runs at 316-3162 GeV
-	      give 1305.64, i.e. -0.006 %.  The 0.2 % covers the VEGAS
+	      give 1305.67, i.e. -0.004 %.  The 0.2 % covers the VEGAS
 	      error at the check budget and the M^2/s term (-0.01 % at
 	      100 GeV, less at 1000 GeV).
+	  G8  --thmin 0.030 at sqrt(s) = 1e6 GeV against the same
+	      P(0.030), within max(3 sd, 0.2 %).  This is the guard of
+	      issue #125: ../kinc2/pickin.c:159 picks the cancelling root
+	      formula for s2p, and the lost points made this run 1.0 %
+	      low (1292.6), the drift growing like sqrt(s) (-0.17 % at
+	      1e5 GeV).  With pickin_corrected.c, 2e6 x 10 runs with four
+	      seeds give 1305.82 +- 0.08 at 1e6 GeV.
 	  G2  uncut sigma at 1, 10, 100 GeV within 0.3 % of the
 	      plain-random-point (dt/t-mapped) numbers from
 	      mc_xsec_s_scan (2M points, srand 12345, run once and
@@ -130,7 +139,7 @@
 	xsec_pi0_vegas`):
 		cc -O2 -Wall -I../kinc2 -I../vegas -o xsec_pi0_vegas \
 			xsec_pi0_vegas.c ../vegas/vegas.c \
-			../kinc2/orient.c ../kinc2/pickin.c ../kinc2/mapt.c \
+			../kinc2/orient.c pickin_corrected.c ../kinc2/mapt.c \
 			../kinc2/mapw.c ../kinc2/mapla.c ../kinc2/ipow.c \
 			../kinc2/iipow.c ../kinc2/ranf.c ../kinc2/pi0.c \
 			pi0_corrected.c -lm
@@ -284,6 +293,23 @@ static int do_check(long calls, int iters)
 		snprintf(buf, sizeof buf,
 			 "G7 thmin=0.030 sqrt_s=1000: %.2f vs derived %.2f (|d|=%.2f tol=%.2f)",
 			 sg[2], p030, d, tol);
+		ok &= gate(buf, d <= tol);
+	}
+
+	/* G8: the same cut at 1e6 GeV (issue #125: pickin s2 root) */
+	{
+		static const double p030 = 1305.72;	/* pi0_plateau.py */
+		double s8, e8, d, tol;
+		char buf[128];
+
+		run_point(1e6, calls, iters, &s8, &e8, &chi2);
+		d = fabs(s8 - p030);
+		tol = 3 * e8;
+		if (tol < 0.002 * p030)
+			tol = 0.002 * p030;
+		snprintf(buf, sizeof buf,
+			 "G8 thmin=0.030 sqrt_s=1e6: %.2f vs derived %.2f (|d|=%.2f tol=%.2f)",
+			 s8, p030, d, tol);
 		ok &= gate(buf, d <= tol);
 	}
 
