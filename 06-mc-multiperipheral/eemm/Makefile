@@ -26,9 +26,10 @@ CDC = ../cdc_fp
 ME = ../me
 VEGAS = ../vegas
 
+# kinc2/pickin.c with the issue #125 s2-root erratum fixed (line 159).
 KINC2_SRC = \
 	$(KINC2)/orient.c \
-	$(KINC2)/pickin.c \
+	../kinc2-driver/pickin_corrected.c \
 	$(KINC2)/mapt.c \
 	$(KINC2)/mapw.c \
 	$(KINC2)/mapla.c \
