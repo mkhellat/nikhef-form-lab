@@ -399,9 +399,12 @@ $\Lambda(p-1)\to3$ for all three volumes). The power drifts down toward
 #### Step 3: MC vs LL
 
 The rows are reproduced by section 5 of `scripts/pi0_ww_law.py`, which
-embeds ten pinned uncut VEGAS values (cited to their driver runs). The
-$\sqrt s=1,10,100,1000$ rows were re-confirmed with the merged
-driver in 2026-11. $p$ is computed between consecutive rows. MC/LL uses
+embeds ten pinned uncut VEGAS values (cited to their driver runs). They
+were regenerated in 2026-12 after the pi0.c part4 erratum (issue #82)
+and the pickin.c:159 root fix (issue #125), which raised the high-s
+values by up to 0.45% (issue #151). $p$ for the 1000 GeV and 1e6 rows
+is taken from the script's full ten-point scan (previous point 300 GeV
+and 1e5 GeV); elsewhere it is between consecutive rows. MC/LL uses
 the LL constant $\pi^2$ (raw/2s per unit $V$). That is the EPA leading
 log $8\alpha^2\Gamma/M^3$ in kinc2 units with the corrected
 $g^2=64\pi\Gamma/M^3$ (issue #80, see below), so the level is no longer
@@ -409,13 +412,13 @@ provisional.
 
 ```
   sqrt(s)/GeV  Lambda   sigma_raw(MC)   MC/LL   p_MC    p_LL
-        1       4.00    5.4649e+03     0.485     -       -
-        3       6.20    1.4845e+04     0.612   1.455   1.349
-       10       8.61    3.1701e+04     0.696   1.315   1.262
-       30      10.81    5.4114e+04     0.745   1.243   1.212
-      100      13.22    8.7642e+04     0.783   1.200   1.180
-     1000      17.82    1.8256e+05     0.830   1.149   1.138
-     1e6       31.64    7.9590e+05     0.894   1.090   1.086
+        1       4.00    5.4734e+03     0.486     -       -
+        3       6.20    1.4853e+04     0.613   1.454   1.349
+       10       8.61    3.1708e+04     0.696   1.315   1.262
+       30      10.81    5.4123e+04     0.745   1.243   1.212
+      100      13.22    8.7652e+04     0.784   1.200   1.180
+     1000      17.82    1.8275e+05     0.831   1.149   1.138
+     1e6       31.64    7.9934e+05     0.898   1.090   1.086
 ```
 
 How to read it:
@@ -425,10 +428,10 @@ How to read it:
   corrections, which the leading-log counting drops. (They come from
   $s_2\gg|t|$ not being exact, the $(1-x)$ factors, and the edges of the
   region.)
-- The "$\times16$ from 1 to 100 GeV" is MC 16.04, while LL alone gives
+- The "$\times16$ from 1 to 100 GeV" is MC 16.01, while LL alone gives
   9.9. At low $\Lambda$ the subleading terms are large and increase the
   growth. Asymptotically the two agree better: $\sigma(10^6)/\sigma(10^3)$
-  is 4.36 (MC) vs 4.05 (LL).
+  is 4.37 (MC) vs 4.05 (LL).
 
 #### Acceptance cuts: what makes the cross-section "decent"
 
@@ -733,7 +736,7 @@ Two things were unresolved. The first is now settled (issue #80).
   **(Resolved 2026-11: the law is a cubic polynomial in $\Lambda=\ln(s/M^2)$,
   $V=A^2\Lambda+3A\Lambda^2+\tfrac53\Lambda^3$ at leading log, so it grows
   like $\ln^3s$ and is not a power. It is confirmed by VEGAS up to
-  $\sqrt s=10^6\,$GeV, with MC/LL rising $0.49\to0.89$ toward 1. The
+  $\sqrt s=10^6\,$GeV, with MC/LL rising $0.49\to0.90$ toward 1. The
   premise was also wrong: the MC was importance-sampled in $dt/t$
   (`pickin.c:93,142`) and $ds_2/s_2$ (`pickin.c:79`), and it agrees with
   VEGAS to about 0.1%. See
