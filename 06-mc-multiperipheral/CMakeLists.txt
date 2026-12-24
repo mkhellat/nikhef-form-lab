@@ -55,9 +55,11 @@ target_link_libraries(mc_digit_loss PRIVATE ${MUMU_MATH_LIBS})
 
 # ---- vendored kinc2 (static lib) ----
 
+# pickin_corrected.c: kinc2/pickin.c with the s2-root erratum of issue
+# #125 fixed (line 159); kinc2/ stays verbatim.
 add_library(kinc2 STATIC
   ${KINC2_DIR}/orient.c
-  ${KINC2_DIR}/pickin.c
+  ${DRIVER_DIR}/pickin_corrected.c
   ${KINC2_DIR}/mapt.c
   ${KINC2_DIR}/mapw.c
   ${KINC2_DIR}/mapla.c
@@ -110,6 +112,14 @@ target_link_libraries(check_pi0_trace PRIVATE kinc2 ${MUMU_MATH_LIBS})
 add_test(NAME check_pi0_trace COMMAND $<TARGET_FILE:check_pi0_trace>)
 set_tests_properties(check_pi0_trace PROPERTIES
   PASS_REGULAR_EXPRESSION "PASS: check_pi0_trace" FAIL_REGULAR_EXPRESSION "FAIL"
+  TIMEOUT 60)
+
+# pickin's levi.dd2 vs its root-free form (issue #125).
+add_executable(check_pickin_roots ${DRIVER_DIR}/check_pickin_roots.c)
+target_link_libraries(check_pickin_roots PRIVATE kinc2 ${MUMU_MATH_LIBS})
+add_test(NAME check_pickin_roots COMMAND $<TARGET_FILE:check_pickin_roots>)
+set_tests_properties(check_pickin_roots PROPERTIES
+  PASS_REGULAR_EXPRESSION "PASS: check_pickin_roots" FAIL_REGULAR_EXPRESSION "FAIL"
   TIMEOUT 60)
 
 # ---- VEGAS drivers (vegas/ copy) ----
