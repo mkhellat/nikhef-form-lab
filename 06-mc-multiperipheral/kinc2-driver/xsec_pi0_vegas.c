@@ -69,7 +69,12 @@
 	              w.r.t. their own beam direction.  The electron angle is
 	              atan2(st3, ct3); the positron one is atan2(st5, -ct5)
 	              because the positron travels along -z.
-	The default is no cut at all.
+	The default is no cut at all.  With --thmin the electron cut is
+	also built into the variables (fcn_cut below, issue #150): the
+	t1 axis VEGAS sees starts at th3 = TH, so that edge is a face of
+	the unit cube instead of a curve through it.  Without that, runs
+	at TH = 1 rad came out up to 0.2 % low at 2e6 x 10 calls, with
+	chi^2/it up to 30 and errors 2x too small.
 
 	LEADING-LOG LAW.  Write M for the pi0 mass, m_e for the electron
 	mass, A = ln(M^2/m_e^2) and L = ln(s/M^2).  Each photon propagator
@@ -107,7 +112,7 @@
 	      P(0.030) = 1305.72 of ../scripts/pi0_plateau.py (the s ->
 	      infinity, massless limit of this integrand; issue #115),
 	      within max(3 sd, 0.2 %).  2e6 x 10 runs at 316-3162 GeV
-	      give 1305.67, i.e. -0.004 %.  The 0.2 % covers the VEGAS
+	      give 1305.75, i.e. +0.002 %.  The 0.2 % covers the VEGAS
 	      error at the check budget and the M^2/s term (-0.01 % at
 	      100 GeV, less at 1000 GeV).
 	  G8  --thmin 0.030 at sqrt(s) = 1e6 GeV against the same
@@ -117,6 +122,14 @@
 	      low (1292.6), the drift growing like sqrt(s) (-0.17 % at
 	      1e5 GeV).  With pickin_corrected.c, 2e6 x 10 runs with four
 	      seeds give 1305.82 +- 0.08 at 1e6 GeV.
+	  G9  (run last) --thmin 1.0 at sqrt(s) = 1000 GeV against
+	      P(1 rad) = 8.63703 of ../scripts/pi0_plateau.py, within
+	      max(3 sd, 0.1 %), and chi^2/it < 3.  This is the guard of
+	      issue #150: with the electron cut as a veto only, 24 seeds
+	      at the check budget (3e5 x 10) all came out low (-0.07 %
+	      to -0.70 %, the default seed -0.46 %) and 15 of them fail
+	      this gate; with fcn_cut all 24 are within 0.07 % and
+	      chi^2/it < 2.
 	  G2  uncut sigma at 1, 10, 100 GeV within 0.3 % of the
 	      plain-random-point (dt/t-mapped) numbers from
 	      mc_xsec_s_scan (2M points, srand 12345, run once and
@@ -202,13 +215,74 @@ static double fcn(double *r)
 	return dj * m2 / (2 * s_now);
 }
 
+/*
+	The electron angle cut as a variable change (issue #150).
+
+	orient(..., 0) calls pickin with option 0: r[2] fixes s2 =
+	(p4+p5)^2 first (dw/w, ../kinc2/pickin.c:78-79), then r[0] fixes
+	t1 by dt/t between t1min (forward, |t1| ~ m_e^2) and t1max
+	(backward), pickin.c:90-93.  At fixed s2 the electron energy is
+	fixed, E3 = (s - s2 + m^2)/(2 sqrt s) (orient.c:39,42), so
+	t1 = 2 m^2 - 2 (E1 E3 - p1 p3 cos th3) is linear in cos th3 and
+	th3 >= TH is exactly t1 <= t1c(s2).  As a veto, that edge is the
+	curve ln|t1| = ln|t1c(s2)| across the (r[0], r[2]) plane, and
+	the integrand is largest right on it (dsigma/dth3 falls steeply
+	above TH).  VEGAS's product grid cannot follow a curved edge:
+	at TH = 1 rad only 1.2 % of the first iteration's points pass,
+	the soft-electron strip (E3/E < 0.2, r[2] > 0.987) along the edge
+	is under-sampled, and the rare points that land there carry
+	weights up to ~700 times the mean.  Iteration estimates and their
+	errors then rise and fall together, VEGAS's weighted mean
+	(weights ti^2/sdi^2) favours the low ones, and runs come out low
+	with chi^2/it up to ~30 and errors 2x too small.
+
+	Here u[0] in [0, 1] is mapped onto the allowed part of the
+	t1 axis, r[0] = xc + u[0] (1 - xc) with t1(xc) = t1c, so t1 is
+	still dt/t but between t1c and t1max, and the edge th3 = TH is
+	the face u[0] = 0.  The Jacobian is 1 - xc.  Same integral; the
+	veto in fcn() stays for the positron (whose energy is fixed only
+	later, by r[3]) and for rounding at the face.  s2, t1min, t1max
+	below repeat pickin.c:78-79 and 88-92 for m1 = m2 = m3 = m_e.
+*/
+static double fcn_cut(double *u)
+{
+	double r[4], s = s_now, w = me * me, rs = sqrt(s);
+	double sig1 = (mpi + me) * (mpi + me), smax = s + w - 2 * me * rs;
+	double s2 = sig1 * pow(smax / sig1, u[2]);	/* mapw(..., 1) */
+	double sl1 = sqrt(s * s - 4 * w * s), sp = s + w - s2, d3 = s2 - w;
+	double rl2 = sp * sp - 4 * s * w;
+	double sl2, t1max, t1min, e1, p1, e3, p3, b, sh, t1c, xc;
+
+	r[0] = u[0]; r[1] = u[1]; r[2] = u[2]; r[3] = u[3];
+	if (rl2 <= 0)
+		return fcn(r);		/* pickin rejects it the same way */
+	sl2 = sqrt(rl2);
+	t1max = 2 * w - (s * sp + sl1 * sl2) / (2 * s);
+	t1min = d3 * d3 * w / s / t1max;
+	e1 = 0.5 * rs;
+	p1 = 0.5 * sl1 / rs;
+	e3 = (s - s2 + w) / (2 * rs);
+	p3 = sqrt(e3 * e3 - w);
+	/* E1 E3 - p1 p3 without cancellation, and 1 - cos TH */
+	b = w * (e1 * e1 + e3 * e3 - w) / (e1 * e3 + p1 * p3);
+	sh = sin(0.5 * cut_thmin);
+	t1c = 2 * w - 2 * b - 4 * p1 * p3 * sh * sh;
+	if (t1c <= t1max)
+		return 0;		/* no electron angle >= TH at this s2 */
+	if (t1c >= t1min)
+		return fcn(r);		/* cut looser than the t1 limit */
+	xc = log(t1c / t1min) / log(t1max / t1min);
+	r[0] = xc + u[0] * (1 - xc);
+	return fcn(r) * (1 - xc);
+}
+
 /* One VEGAS run at a given sqrt(s). */
 static void run_point(double sq, long calls, int iters,
 		      double *sig, double *err, double *chi2)
 {
 	s_now = sq * sq;
 	/* accuracy 1e-5 is never reached, so all iters always run */
-	vegas(fcn, 1e-5, 4, calls, iters, 0);
+	vegas(cut_thmin > 0 ? fcn_cut : fcn, 1e-5, 4, calls, iters, 0);
 	*sig = avgi;
 	*err = sd;
 	*chi2 = chi2a;
@@ -364,6 +438,27 @@ static int do_check(long calls, int iters)
 	}
 	cut_tmax = 0;
 
+	/* G9: 1 rad, where a vetoed electron-angle edge biased VEGAS
+	   low (issue #150); also asks for an honest chi^2. */
+	{
+		static const double p1 = 8.63703;	/* pi0_plateau.py */
+		double s9, e9, c9, d, tol;
+		char buf[128];
+
+		cut_thmin = 1.0;
+		run_point(1000, calls, iters, &s9, &e9, &c9);
+		cut_thmin = 0;
+		d = fabs(s9 - p1);
+		tol = 3 * e9;
+		if (tol < 0.001 * p1)
+			tol = 0.001 * p1;
+		snprintf(buf, sizeof buf,
+			 "G9 thmin=1 sqrt_s=1000: %.4f vs derived %.4f "
+			 "(|d|=%.4f tol=%.4f) chi2/it %.2f",
+			 s9, p1, d, tol, c9);
+		ok &= gate(buf, d <= tol && c9 < 3);
+	}
+
 	printf("%s: xsec_pi0_vegas\n", ok ? "PASS" : "FAIL");
 	return ok ? 0 : 1;
 }
@@ -426,6 +521,11 @@ int main(int argc, char **argv)
 		       sq, log(sq * sq / (mpi * mpi)), sig, err, chi2, v,
 		       sig / v, sig * pb_per_raw());
 		fflush(stdout);
+		if (chi2 > 3)
+			fprintf(stderr, "warning: sqrt_s=%g: chi2/it = "
+				"%.2f > 3, the iterations disagree; do "
+				"not trust sigma to its error (issue "
+				"#150)\n", sq, chi2);
 	}
 	return 0;
 }
