@@ -7,9 +7,11 @@ NUMERIC = ../numeric
 CDC = ../cdc_fp
 ME = ../me
 
+# pickin_corrected.c is kinc2/pickin.c with the s2-root erratum of
+# issue #125 fixed (line 159); kinc2/ itself stays verbatim.
 KINC2_COMMON = \
 	$(KINC2)/orient.c \
-	$(KINC2)/pickin.c \
+	pickin_corrected.c \
 	$(KINC2)/mapt.c \
 	$(KINC2)/mapw.c \
 	$(KINC2)/mapla.c \
@@ -26,7 +28,8 @@ CDC_HDR = $(ME)/eval_naive_cdc.h $(CDC)/cdc_fp.h
 .PHONY: all check check-eemm digit-loss-eemm mc-digit-loss-eemm \
 	digit-loss-eemm-cdc clean \
 	scan_pi0_scaling check_gram_minors mc_xsec_s_scan \
-	xsec_pi0_vegas check-xsec-pi0 check_pi0_trace check-pi0-trace
+	xsec_pi0_vegas check-xsec-pi0 check_pi0_trace check-pi0-trace \
+	check_pickin_roots check-pickin-roots
 
 all: check
 
@@ -92,9 +95,11 @@ xsec_pi0_vegas: xsec_pi0_vegas.c $(KINC2_COMMON) $(PI0_ME) pi0_corrected.h \
 		$(PI0_ME) -lm
 
 # Short gate run (< 60 s); the exit status of --check is the verdict.
-# The |M|^2 guard (issue #82) runs first; it takes well under 1 s.
-check-xsec-pi0: check_pi0_trace xsec_pi0_vegas
+# The |M|^2 guard (issue #82) and the pickin s2-root guard (issue #125)
+# run first; each takes well under 1 s.
+check-xsec-pi0: check_pi0_trace check_pickin_roots xsec_pi0_vegas
 	./check_pi0_trace
+	./check_pickin_roots
 	./xsec_pi0_vegas --check --calls 300000 --iters 10
 
 # pi0 |M|^2 against an explicit trace (issue #82); well under 1 s.
@@ -105,8 +110,18 @@ check_pi0_trace: check_pi0_trace.c $(KINC2_COMMON) $(PI0_ME) pi0_corrected.h
 check-pi0-trace: check_pi0_trace
 	./check_pi0_trace
 
+# levi.dd2 of pickin vs its root-free form (issue #125); well under 1 s.
+check_pickin_roots: check_pickin_roots.c pickin_corrected.c \
+		$(KINC2)/mapt.c $(KINC2)/mapw.c $(KINC2)/mapla.c
+	$(CC) $(CFLAGS) -O2 -I$(KINC2) -o $@ \
+		check_pickin_roots.c pickin_corrected.c \
+		$(KINC2)/mapt.c $(KINC2)/mapw.c $(KINC2)/mapla.c -lm
+
+check-pickin-roots: check_pickin_roots
+	./check_pickin_roots
+
 clean:
 	rm -f check_eemm_gamgam digit_loss_eemm_gamgam \
 		mc_digit_loss_eemm_gamgam digit_loss_eemm_cdc \
 		scan_pi0_scaling check_gram_minors mc_xsec_s_scan \
-		xsec_pi0_vegas check_pi0_trace *.o
+		xsec_pi0_vegas check_pi0_trace check_pickin_roots *.o
