@@ -470,16 +470,17 @@ How to read it:
   [`scripts/pi0_plateau.py`](../scripts/pi0_plateau.py). It agrees with
   an explicit 40-digit trace to $3\times10^{-16}$. Tensor Gauss-Legendre
   quadrature gives $P(0.030)=1305.72$ (converged to $10^{-6}$). Against
-  VEGAS ($2\times10^6\times10$ calls, mean of $\sqrt s=316$–$3162\,$GeV):
+  VEGAS ($2\times10^6\times10$ calls, mean of $\sqrt s=316$–$3162\,$GeV,
+  with `pickin_corrected.c` of issue #125):
 
   | $\theta$ | $T$ | $\pi^2T^3/3$ | $P(\theta)$ | VEGAS | $P$/VEGAS$-1$ |
   |---|---|---|---|---|---|
-  | 3 mrad | 13.005 | 7235 | 5390.12 | 5389.21 | +0.017 % |
-  | 10 mrad | 10.597 | 3915 | 2775.87 | 2776.04 | −0.006 % |
-  | 30 mrad | 8.400 | 1950 | 1305.72 | 1305.64 | +0.006 % |
-  | 100 mrad | 5.992 | 708 | 441.570 | 441.482 | +0.020 % |
-  | 300 mrad | 3.802 | 181 | 109.486 | 109.457 | +0.027 % |
-  | 1 rad | 1.470 | 10.5 | 8.6362 | 8.6317 | +0.052 % |
+  | 3 mrad | 13.005 | 7235 | 5390.12 | 5389.55 | +0.011 % |
+  | 10 mrad | 10.597 | 3915 | 2775.87 | 2776.15 | −0.010 % |
+  | 30 mrad | 8.400 | 1950 | 1305.72 | 1305.67 | +0.004 % |
+  | 100 mrad | 5.992 | 708 | 441.570 | 441.489 | +0.018 % |
+  | 300 mrad | 3.802 | 181 | 109.486 | 109.460 | +0.024 % |
+  | 1 rad | 1.470 | 10.5 | 8.6362 | 8.6321 | +0.048 % |
 
   The same integral with $\mu^2=4M^2/s$ in $y_2$ also follows the
   approach to the plateau. At 30 mrad it is within $0.07\%$ of VEGAS at
@@ -530,12 +531,45 @@ How to read it:
   it costs everything: it is what makes $\sigma$ flat.
 - **Gate.** G7 in `xsec_pi0_vegas --check` compares the 1000 GeV,
   30 mrad run with 1305.72, within $\max(3\,{\rm sd},0.2\%)$.
-- **Unexplained VEGAS drift.** Above $10^4\,$GeV the driver drifts
-  low beyond its quoted errors: 30 mrad gives 1305.01, 1304.76 and
-  1303.42 at $10^4$, $3\times10^4$ and $10^5\,$GeV, while 1 rad already
-  falls from 8.637 at 100 GeV to 8.609 at $10^5\,$GeV. The derived
-  plateau stays flat by construction. A loss of digits in the kinematics
-  at large $s$ is the likely cause, but it has not been investigated.
+- **VEGAS drift above $10^4\,$GeV: a kinc2 erratum (issue #125).**
+  The driver used to drift low beyond its quoted errors: 30 mrad gave
+  1305.01, 1304.76 and 1303.42 at $10^4$, $3\times10^4$ and $10^5\,$GeV,
+  and 1 rad fell from 8.637 at 100 GeV to 8.609 at $10^5\,$GeV. The cause
+  is `kinc2/pickin.c:159`. It solves $t_2s_2^2+bs_2+c=0$ for the $s_2$
+  limits $s_{2p},s_{2\min}$ of $G_3=$`levi.dd2`, and should take the
+  root without cancellation first, by the sign of $b$, as lines 114, 214
+  and 230 do. Its test `fabs((sl5-b)/sl5) > 0` is always true, so it
+  always forms $\sqrt{b^2-4t_2c}-b$. Since $b\simeq(-t_2)(M^2+t_1-t_2)$,
+  that cancels wherever $|t_2|>|t_1|-M^2$, with a relative error of
+  about $\epsilon\,t_2^2/(2M^2|t_1|)$. At $|t_2|\sim s$ that is $O(1)$:
+  $G_3$, `levi.gram`, `levi.delta` and $s_1$ come out wrong, and
+  `orient()` drops the point at `orient.c:71` ($|\sin\phi_3|>1$) or
+  `pickin.c:183` ($G_3G_3'\le0$). Evaluating the integrand at the same
+  VEGAS points in long double, with the root chosen by sign, gives the
+  bias of the kinc2 line:
+
+  | $\sqrt s$/GeV | uncut | 3 mrad | 30 mrad | 1 rad |
+  |---|---|---|---|---|
+  | $10^2$ | −0.007 % | −0.000 % | −0.000 % | −0.000 % |
+  | $10^3$ | −0.098 % | −0.004 % | −0.002 % | −0.002 % |
+  | $10^4$ | −0.25 % | −0.04 % | −0.017 % | −0.019 % |
+  | $10^5$ | −0.37 % | −0.28 % | −0.17 % | −0.24 % |
+  | $10^6$ | −0.45 % | −0.98 % | −1.0 % | −2.0 % |
+
+  Under an angle cut it grows like $\sqrt s$. Lost points ($\sim98\%$
+  of it), not digits in $|\mathcal M|^2$ or in the angle cut, carry the
+  bias. `kinc2/` stays verbatim. The drivers link
+  `kinc2-driver/pickin_corrected.c`, the same file with line 159 testing
+  `b < 0`. With it, double and long double agree to $3\times10^{-9}$ at
+  every point up to $10^6\,$GeV, and four seeds give $1305.71\pm0.08$
+  at $10^5$ and $1305.82\pm0.08$ at $10^6\,$GeV. The uncut pins of
+  `pi0_ww_law.py` rose by 0.10 % at 1 TeV to 0.45 % at $10^6\,$GeV;
+  eemm moves by less than $10^{-5}$ up to 10 TeV. `check_pickin_roots`
+  and gate G8 (30 mrad at $10^6\,$GeV) guard it. At 1 rad a separate,
+  $s$-independent VEGAS effect remains at $2\times10^6\times10$ calls:
+  runs with $\chi^2/{\rm it}\gtrsim3$ come out up to 0.17 % low. With
+  $10^7\times10$ calls they agree with $P(1)=8.6362$ (8.6374, 8.6363
+  $\pm0.0006$ at $10^4\,$GeV).
 - **With a physical form factor** (not modelled in `pi0.c`, which is
   pointlike), large $|t|$ would be suppressed. Under a fixed angle cut,
   the minimum $|t|$, about $s\theta^2/4$, then runs into the form-factor
@@ -727,7 +761,7 @@ Two things were unresolved. The first is now settled (issue #80).
   (the MC/LL ratio is 0.61 at 3 GeV and 0.83 at 1 TeV). Not derived.
 - **Resolved (2026-12, issue #115):** the value of the angle-cut
   plateau. It is the $s\to\infty$, massless limit of the same
-  integrand, $P(0.030)=1305.72$ against VEGAS 1305.64. The naive 1950 is
+  integrand, $P(0.030)=1305.72$ against VEGAS 1305.67. The naive 1950 is
   only the $T^3/3$ term. The photon splitting function adds $-\tfrac32T^2$
   ($-1044$), and the fitted $bT+c$ terms restore $+401$.
   [`scripts/pi0_plateau.py`](../scripts/pi0_plateau.py) checks it at six
