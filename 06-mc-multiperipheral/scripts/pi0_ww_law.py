@@ -200,11 +200,15 @@ print("      O(1/Lambda) effect: kinc2/EPA -> 1 as s grows.)")
 print("5. MC vs LL, uncut: V = A^2 L + 3 A L^2 + 5/3 L^3, L = ln(s/M^2)")
 # sigma_raw (raw/2s) from `xsec_pi0_vegas` uncut, 200k calls x 10 iters,
 # one sqrt(s) per run, re-pinned 2026-12 with the issue #82 part4 erratum
-# (+0.16 % at 1 GeV, +0.03 % at 10 GeV, within the VEGAS error above).
-VEGAS_UNCUT = [(1, 5.473354e3), (3, 1.485276e4), (10, 3.170756e4),
-               (30, 5.412272e4), (100, 8.764540e4), (300, 1.275029e5),
-               (1000, 1.825715e5), (1e4, 3.258402e5), (1e5, 5.270005e5),
-               (1e6, 7.957794e5)]
+# (+0.16 % at 1 GeV, +0.03 % at 10 GeV, within the VEGAS error above),
+# and again with pickin_corrected (issue #125: the kinc2 pickin.c:159
+# s2 root lost points, so the old pins were low by 0.007 % at 100 GeV,
+# 0.10 % at 1 TeV, 0.25 % at 10 TeV, 0.37 % at 1e5 and 0.45 % at 1e6 GeV,
+# i.e. 2.5 VEGAS sd at 300 GeV, 7 at 1 TeV, 30 at 1e6 GeV).
+VEGAS_UNCUT = [(1, 5.473354e3), (3, 1.485277e4), (10, 3.170762e4),
+               (30, 5.412344e4), (100, 8.765146e4), (300, 1.275503e5),
+               (1000, 1.827511e5), (1e4, 3.266389e5), (1e5, 5.289560e5),
+               (1e6, 7.993383e5)]
 # MC/LL uses raw/2s per unit V = sigma_LL/K with sigma_LL = 8 a^2 Gam/M^3 V
 # (the EPA leading log, with the corrected K of section 4).
 norm = 8 * alpha**2 * Gam / M**3 / float(K)
