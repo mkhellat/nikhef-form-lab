@@ -73,8 +73,10 @@ WHAT IS CHECKED (PASS/FAIL per line, exit status 1 on any FAIL)
   2. P(TH) vs pinned VEGAS plateaus at TH = 3, 10, 30, 100, 300,
      1000 mrad: within 0.1 %.  The quadrature converges to ~1e-6.
      The VEGAS values, 2e6 calls x 10 iterations, are averages over
-     sqrt(s) = 316, 1000, 3162 GeV.  Above 1e4 GeV the driver drifts
-     low by up to 0.2 % (30 mrad) and 0.3 % (1 rad), see the notes.
+     sqrt(s) = 316, 1000, 3162 GeV.  The driver used to drift low above
+     1e4 GeV (-0.17 % at 30 mrad, -0.24 % at 1 rad, 1e5 GeV): that was
+     the s2-root erratum of kinc2/pickin.c:159 (issue #125), fixed in
+     kinc2-driver/pickin_corrected.c.  The rows are now flat to 1e5 GeV.
   3. The finite-s integral (mu^2 = 4 M^2/s, m_e = 0) vs VEGAS at
      30 mrad, sqrt(s) = 10, 31.6 GeV, within 0.1 %.  Below that, the
      m_e = 0 approximation shows (+0.2 % at 3.16 GeV).
@@ -245,10 +247,11 @@ check("m2 equals the explicit trace (6 points, th 1e-4..2.5 rad)",
 # ------------------------------------------------ 2. plateau vs VEGAS
 print("2. Plateau P(theta) (s -> infinity, massless) vs pinned VEGAS")
 # xsec_pi0_vegas --thmin TH --lo 1 --hi 1e5 --n 11 --calls 2000000
-# --iters 10 (2026-12, pi0_corrected); mean of the 316.2, 1000 and
-# 3162 GeV rows (each +-0.012 %).
-VEGAS_PLATEAU = {0.003: 5389.21, 0.01: 2776.04, 0.03: 1305.64,
-                 0.1: 441.482, 0.3: 109.457, 1.0: 8.6317}
+# --iters 10 (2026-12, pi0_corrected, pickin_corrected of issue #125:
+# +0.002 to +0.006 % against the kinc2 pickin); mean of the 316.2, 1000
+# and 3162 GeV rows (each +-0.012 %).
+VEGAS_PLATEAU = {0.003: 5389.55, 0.01: 2776.15, 0.03: 1305.67,
+                 0.1: 441.489, 0.3: 109.460, 1.0: 8.6321}
 print("     %7s %7s %10s %10s %10s %8s %8s" % ("theta", "T", "pi2T3/3",
                                               "P(theta)", "VEGAS",
                                               "P/LL", "P/MC-1"))
