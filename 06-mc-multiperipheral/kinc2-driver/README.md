@@ -15,13 +15,21 @@ rather than reimplementing them.
 | `check_gram_minors` | Topic 4 naive Gram minors vs stable levi.* | demonstrates digit loss |
 | `mc_xsec_s_scan` | crude MC σ(s) using `orient`+`pi0_corrected` | prints s-scan |
 | `make check-pi0-trace` | `pi0_corrected` vs explicit trace; vendored `pi0` misses exactly the issue #82 term | `PASS: check_pi0_trace` |
-| `make check-xsec-pi0` | the trace guard, then the π⁰ VEGAS gates G2/G4/G5/G6 | `PASS: xsec_pi0_vegas` |
+| `make check-pickin-roots` | `levi.dd2` of `pickin_corrected` vs its root-free form; the vendored `pickin` fails (issue #125) | `PASS: check_pickin_roots` |
+| `make check-xsec-pi0` | the trace and pickin guards, then the π⁰ VEGAS gates G2/G4/G5/G6/G7/G8 | `PASS: xsec_pi0_vegas` |
 
 `pi0_corrected.c` is the π⁰ matrix element the σ drivers use: the
 vendored `../kinc2/pi0.c`, unchanged, plus the part4 term it gets
 wrong (`-4*tt*la` must be `-8*tt*la`, issue #82). `scan_pi0_scaling`
 and `check_gram_minors` study the vendored formula itself and keep
 calling `pi0`.
+
+`pickin_corrected.c` is `../kinc2/pickin.c` with line 159 fixed
+(issue #125): kinc2 always takes the cancelling formula for the s2
+root `s2p`, and at large s the wrong `levi.dd2` makes `orient()` drop
+points (π⁰ σ −0.17 % at 10⁵ GeV with a 30 mrad cut, −1 % at 10⁶ GeV).
+Every driver here, and `../eemm`, links it instead of the vendored
+file; the line numbers are the same.
 
 ```bash
 make check            # eemm gates, including the CDC-60 frac_bad
