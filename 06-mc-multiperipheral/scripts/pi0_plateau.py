@@ -71,7 +71,10 @@ WHAT IS CHECKED (PASS/FAIL per line, exit status 1 on any FAIL)
   1. m2 of the integrand vs an explicit mpmath trace, 6 random points:
      relative difference < 1e-12.
   2. P(TH) vs pinned VEGAS plateaus at TH = 3, 10, 30, 100, 300,
-     1000 mrad: within 0.1 %.  The quadrature converges to ~1e-6.
+     1000 mrad: within 0.03 % (0.1 % before issue #150, whose
+     VEGAS bias made the 1 rad pin 0.057 % low).  The quadrature
+     converges to ~1e-6 (at 1 rad only since #150: its soft-photon
+     cutoff x1 >= e^-12 had cost 0.008 %).
      The VEGAS values, 2e6 calls x 10 iterations, are averages over
      sqrt(s) = 316, 1000, 3162 GeV.  The driver used to drift low above
      1e4 GeV (-0.17 % at 30 mrad, -0.24 % at 1 rad, 1e5 GeV): that was
@@ -154,7 +157,11 @@ def plateau(theta, mu2=0.0, nv=12, nw=8, nph=12):
     vlo = math.log(2 * math.sin(theta / 2) ** 2)
     vhi = math.log(2.0)
     vpan = max(4, int(math.ceil((vhi - vlo) / 2.5)))
-    wmin = math.log(mu2 / 4) if mu2 > 0 else min(-12.0, 2 * math.log(theta) - 12)
+    # x1 >= e^wmin.  The tail below x1 ~ e^-12 is not negligible at wide
+    # angles: wmin = -12 made P(1 rad) 8.63633, 0.008 % low (issue #150;
+    # -16, -20, -26 give 8.637001, 8.637031, 8.637032).
+    wmin = (math.log(mu2 / 4) if mu2 > 0
+            else min(-22.0, 2 * math.log(theta) - 12))
     wpan = max(5, int(math.ceil(-wmin / 2.5)))
     v, wv = gl_panels(vlo, vhi, vpan, nv)
     w, ww = gl_panels(wmin, 0.0, wpan, nw)
@@ -247,11 +254,14 @@ check("m2 equals the explicit trace (6 points, th 1e-4..2.5 rad)",
 # ------------------------------------------------ 2. plateau vs VEGAS
 print("2. Plateau P(theta) (s -> infinity, massless) vs pinned VEGAS")
 # xsec_pi0_vegas --thmin TH --lo 1 --hi 1e5 --n 11 --calls 2000000
-# --iters 10 (2026-12, pi0_corrected, pickin_corrected of issue #125:
-# +0.002 to +0.006 % against the kinc2 pickin); mean of the 316.2, 1000
-# and 3162 GeV rows (each +-0.012 %).
-VEGAS_PLATEAU = {0.003: 5389.55, 0.01: 2776.15, 0.03: 1305.67,
-                 0.1: 441.489, 0.3: 109.460, 1.0: 8.6321}
+# --iters 10 (2026-12, pi0_corrected, pickin_corrected of issue #125,
+# electron cut as a variable change of issue #150); mean of the 316.2,
+# 1000 and 3162 GeV rows (each +-0.008 % at 30 mrad, +-0.011 % at 1 rad).
+# Before #150 the electron cut was only a veto and these rows came out
+# low by a bias growing with the angle: 5389.55, 2776.15, 1305.67,
+# 441.489, 109.460, 8.6321 (-0.051 % at 1 rad).
+VEGAS_PLATEAU = {0.003: 5389.72, 0.01: 2776.14, 0.03: 1305.75,
+                 0.1: 441.537, 0.3: 109.491, 1.0: 8.6365}
 print("     %7s %7s %10s %10s %10s %8s %8s" % ("theta", "T", "pi2T3/3",
                                               "P(theta)", "VEGAS",
                                               "P/LL", "P/MC-1"))
@@ -264,13 +274,13 @@ for th in sorted(VEGAS_PLATEAU):
     worst = max(worst, abs(d))
     print("     %7g %7.4f %10.2f %10.4f %10.4f %8.4f %+8.4f%%"
           % (th, t, ll, p, VEGAS_PLATEAU[th], p / ll, 100 * d))
-check("P(theta) within 0.1 % of VEGAS at all six angles", worst < 1e-3,
+check("P(theta) within 0.03 % of VEGAS at all six angles", worst < 3e-4,
       "worst %.3f %%" % (100 * worst))
 
 # ------------------------------------------------ 3. approach to plateau
 print("3. Finite s at 30 mrad (mu^2 = 4M^2/s, m_e = 0) vs VEGAS")
-VEGAS_30 = {3.162: 1214.210, 10.0: 1291.453, 31.62: 1303.964,
-            100.0: 1305.760}
+VEGAS_30 = {3.162: 1214.262, 10.0: 1291.577, 31.62: 1303.999,
+            100.0: 1305.664}   # same runs as VEGAS_PLATEAU (issue #150)
 for sq in sorted(VEGAS_30):
     p = plateau(0.03, mu2=4 * M * M / sq ** 2)
     d = p / VEGAS_30[sq] - 1
