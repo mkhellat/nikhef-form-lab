@@ -474,19 +474,19 @@ How to read it:
   an explicit 40-digit trace to $3\times10^{-16}$. Tensor Gauss-Legendre
   quadrature gives $P(0.030)=1305.72$ (converged to $10^{-6}$). Against
   VEGAS ($2\times10^6\times10$ calls, mean of $\sqrt s=316$–$3162\,$GeV,
-  with `pickin_corrected.c` of issue #125):
+  with `pickin_corrected.c` of issue #125 and `fcn_cut` of issue #150):
 
   | $\theta$ | $T$ | $\pi^2T^3/3$ | $P(\theta)$ | VEGAS | $P$/VEGAS$-1$ |
   |---|---|---|---|---|---|
-  | 3 mrad | 13.005 | 7235 | 5390.12 | 5389.55 | +0.011 % |
-  | 10 mrad | 10.597 | 3915 | 2775.87 | 2776.15 | −0.010 % |
-  | 30 mrad | 8.400 | 1950 | 1305.72 | 1305.67 | +0.004 % |
-  | 100 mrad | 5.992 | 708 | 441.570 | 441.489 | +0.018 % |
-  | 300 mrad | 3.802 | 181 | 109.486 | 109.460 | +0.024 % |
-  | 1 rad | 1.470 | 10.5 | 8.6362 | 8.6321 | +0.048 % |
+  | 3 mrad | 13.005 | 7235 | 5390.12 | 5389.72 | +0.007 % |
+  | 10 mrad | 10.597 | 3915 | 2775.87 | 2776.14 | −0.010 % |
+  | 30 mrad | 8.400 | 1950 | 1305.72 | 1305.75 | −0.002 % |
+  | 100 mrad | 5.992 | 708 | 441.573 | 441.537 | +0.008 % |
+  | 300 mrad | 3.802 | 181 | 109.4879 | 109.491 | −0.003 % |
+  | 1 rad | 1.470 | 10.5 | 8.63703 | 8.6365 | +0.006 % |
 
   The same integral with $\mu^2=4M^2/s$ in $y_2$ also follows the
-  approach to the plateau. At 30 mrad it is within $0.07\%$ of VEGAS at
+  approach to the plateau. At 30 mrad it is within $0.06\%$ of VEGAS at
   10 GeV and $0.02\%$ at 31.6 and 100 GeV. At 3.16 GeV it is $+0.21\%$
   high, which is where $m_e=0$ stops being exact.
 
@@ -569,10 +569,38 @@ How to read it:
   `pi0_ww_law.py` rose by 0.10 % at 1 TeV to 0.45 % at $10^6\,$GeV;
   eemm moves by less than $10^{-5}$ up to 10 TeV. `check_pickin_roots`
   and gate G8 (30 mrad at $10^6\,$GeV) guard it. At 1 rad a separate,
-  $s$-independent VEGAS effect remains at $2\times10^6\times10$ calls:
-  runs with $\chi^2/{\rm it}\gtrsim3$ come out up to 0.17 % low. With
-  $10^7\times10$ calls they agree with $P(1)=8.6362$ (8.6374, 8.6363
-  $\pm0.0006$ at $10^4\,$GeV).
+  $s$-independent VEGAS effect remained at $2\times10^6\times10$ calls:
+  runs with $\chi^2/{\rm it}\gtrsim3$ came out up to 0.22 % low
+  against $P(1)=8.63703$. That was issue #150 (below).
+- **Wide-angle VEGAS bias (issue #150).** With the electron cut only a
+  veto, its edge is a curve in the VEGAS variables. `orient(...,0)`
+  draws $s_2$ from $r_2$ (log), then $t_1$ from $r_0$ (log in $|t_1|$).
+  At fixed $s_2$ the electron energy is fixed, so $\theta_3\ge\theta$
+  is exactly $t_1\le t_{1c}(s_2)$: the curve
+  $\ln|t_1|=\ln|t_{1c}(s_2)|$ across the $(r_0,r_2)$ plane. It bends
+  sharply where the electron is soft ($E_3/E<0.2$ lies in $r_2>0.987$),
+  and $d\sigma/d\theta_3$ is largest right on it. A product grid cannot
+  follow such an edge. At 1 rad only 1.2 % of the first iteration's
+  points pass, and points on the edge carry weights up to $\sim700$
+  times the mean. Iteration estimates $t_i$ and their errors $s_i$ then
+  rise and fall together (correlation 0.35–0.86). VEGAS weights
+  iterations by $t_i^2/s_i^2$, so it favours the low ones: over 72 runs
+  the mean was $-0.03\%$, the seed-to-seed spread $2\times$ the quoted
+  error, $\chi^2/{\rm it}$ up to 30. The bias grows with $\theta$ and
+  shrinks with the budget (a $1.5$ rad spread of $2.9\times$ the error;
+  $5\times10^5$ calls $-0.28\%$; $8\times10^6$ calls fine). The fix,
+  `fcn_cut` in the driver, maps $r_0$ onto the allowed part of the
+  $t_1$ axis, from $t_{1c}$ to $t_{1,\max}$, still $dt/t$. The edge
+  $\theta_3=\theta$ is then the grid face $r_0'=0$. It is the same
+  integral; the veto stays for the positron. Errors fall by
+  $1.6$–$1.8\times$, i.e. the cost by $2.4$–$3.4\times$ (30 mrad to
+  1 rad), and at 1 rad the spread matches the quoted error. Gate G9
+  (1 rad at 1 TeV, check budget) asks for $P(1)$ within
+  $\max(3\,{\rm sd},0.1\%)$ and $\chi^2/{\rm it}<3$; with the veto
+  only, 15 of 24 seeds fail it. On the way, $P(1)$ itself was
+  $0.008\%$ low: the quadrature cut the soft-photon tail at
+  $x_1\ge e^{-12}$. With $x_1\ge e^{-22}$, $P(1)=8.63703$ and
+  $P(0.3)=109.4879$, converged to $10^{-6}$.
 - **With a physical form factor** (not modelled in `pi0.c`, which is
   pointlike), large $|t|$ would be suppressed. Under a fixed angle cut,
   the minimum $|t|$, about $s\theta^2/4$, then runs into the form-factor
@@ -764,7 +792,7 @@ Two things were unresolved. The first is now settled (issue #80).
   (the MC/LL ratio is 0.61 at 3 GeV and 0.83 at 1 TeV). Not derived.
 - **Resolved (2026-12, issue #115):** the value of the angle-cut
   plateau. It is the $s\to\infty$, massless limit of the same
-  integrand, $P(0.030)=1305.72$ against VEGAS 1305.67. The naive 1950 is
+  integrand, $P(0.030)=1305.72$ against VEGAS 1305.75. The naive 1950 is
   only the $T^3/3$ term. The photon splitting function adds $-\tfrac32T^2$
   ($-1044$), and the fitted $bT+c$ terms restore $+401$.
   [`scripts/pi0_plateau.py`](../scripts/pi0_plateau.py) checks it at six
