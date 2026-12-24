@@ -16,7 +16,7 @@ rather than reimplementing them.
 | `mc_xsec_s_scan` | crude MC σ(s) using `orient`+`pi0_corrected` | prints s-scan |
 | `make check-pi0-trace` | `pi0_corrected` vs explicit trace; vendored `pi0` misses exactly the issue #82 term | `PASS: check_pi0_trace` |
 | `make check-pickin-roots` | `levi.dd2` of `pickin_corrected` vs its root-free form; the vendored `pickin` fails (issue #125) | `PASS: check_pickin_roots` |
-| `make check-xsec-pi0` | the trace and pickin guards, then the π⁰ VEGAS gates G2/G4/G5/G6/G7/G8 | `PASS: xsec_pi0_vegas` |
+| `make check-xsec-pi0` | the trace and pickin guards, then the π⁰ VEGAS gates G2/G4/G5/G6/G7/G8/G9 | `PASS: xsec_pi0_vegas` |
 
 `pi0_corrected.c` is the π⁰ matrix element the σ drivers use: the
 vendored `../kinc2/pi0.c`, unchanged, plus the part4 term it gets
