@@ -202,6 +202,12 @@ jobs:
       - name: pi0_plateau.py
         run: python3 pi0_plateau.py
 
+      # Next-to-leading-log law of the uncut pi0 cross section, derived
+      # by face counting and checked against m_e-varied VEGAS values
+      # (issue #116).  ~7 s.
+      - name: pi0_nll.py
+        run: python3 pi0_nll.py
+
       # Ward identity on the amplitude: exits 0 either way, so check the
       # verdict line.  ~1 s.
       - name: mumu_gauge_check.py
