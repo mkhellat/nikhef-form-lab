@@ -425,13 +425,112 @@ How to read it:
 
 - $p_{\rm MC}$ follows $p_{\rm LL}$ downward at every point.
 - MC/LL rises steadily toward 1. That is the signature of $O(1/\Lambda)$
-  corrections, which the leading-log counting drops. (They come from
-  $s_2\gg|t|$ not being exact, the $(1-x)$ factors, and the edges of the
-  region.)
+  corrections, which the leading-log counting drops. They are derived in
+  Step 4: two faces of the region, not the virtual-photon vertex.
 - The "$\times16$ from 1 to 100 GeV" is MC 16.01, while LL alone gives
   9.9. At low $\Lambda$ the subleading terms are large and increase the
   growth. Asymptotically the two agree better: $\sigma(10^6)/\sigma(10^3)$
   is 4.37 (MC) vs 4.05 (LL).
+
+#### Step 4: next-to-leading logs (issue #116)
+
+**Result.**
+$$\sigma_{\rm raw}/\pi^2=V-\tfrac32A^2-8A\Lambda-6\Lambda^2
++d_AA+d_\Lambda\Lambda+d_0+O(M^2/s),$$
+with the NLL terms derived, and the NNLL terms
+$d_A=2.80(3)$, $d_\Lambda=-7.55(8)$, $d_0=30.0(15)$ measured only.
+[`scripts/pi0_nll.py`](../scripts/pi0_nll.py) checks all of it (about
+7 s, ends with PASS).
+
+**Derivation: face counting.** In $l_i=\ln(Q_i^2/m_e^2)$ and
+$u_i=\ln(1/x_i)$ the density is 1 per unit $V$ ($\pi^2$ raw) everywhere
+except within $O(1)$ of two kinds of face, where the exact one-photon
+flux differs:
+- **$x_i\to1$ ($u_i=0$).** The splitting function gives the density
+  $(1+(1-x)^2)/2$, and
+  $\int_0^1\frac{dx}{x}\bigl[\frac{1+(1-x)^2}{2}-1\bigr]=-\tfrac34$.
+  This is the same $-\tfrac34$ per photon as in the plateau's
+  $-\tfrac32T^2$ (issue #115).
+- **$Q_i^2\to Q^2_{\min}$ ($l_i=-2u_i$).** The improved-WW term
+  $-2m_e^2x^2/Q^4$ makes the density $1-Q^2_{\min}/Q^2$, a deficit of
+  $\int_0^\infty e^{-y}dy=1$. Under an angle cut this face is absent,
+  because $Q^2\gg m_e^2$ there, which is why the plateau has no
+  such term.
+
+Integrated across the face, each deficit is a constant, so it multiplies
+the face's area: a quadratic in the logs, i.e. an NLL term. The face
+$u_1=0$, projected on $(l_1,l_2)$, has area $F_x=A^2+4A\Lambda+2\Lambda^2$.
+The face $l_1=-2u_1$, projected on $(l_2,u_1)$, has area
+$F_Q=A\Lambda+\tfrac32\Lambda^2$. With two photons,
+$$N=2\cdot(-\tfrac34)F_x+2\cdot(-1)F_Q=-\tfrac32A^2-8A\Lambda-6\Lambda^2 .$$
+The $A^2$ term is pure splitting function.
+
+**What enters only at NNLL.** The virtual-photon $\gamma^*\gamma^*\to\pi^0$
+dependence and the off-shell kinematics smooth edges of the region rather
+than move a face. The exact boundary $x_1x_2s=M^2+|\vec k_{1T}+\vec k_{2T}|^2$
+differs from the LL boundary $\max(M^2,Q_1^2,Q_2^2)$ only within $O(1)$
+of the lines $l_i=A$ and $l_1=l_2$. The azimuthal average of
+$\ln|\vec k_{1T}+\vec k_{2T}|^2$ is exactly $\ln\max(Q_1^2,Q_2^2)$. A
+correction that is $O(1)$ only near a line costs one more log, so it is
+linear in $A$ and $\Lambda$. The same holds for the $(1-x)$ in
+$Q^2_{\min}=m_e^2x^2/(1-x)$ and for the $x\to1$ form of the non-log term,
+which live on edges where two faces meet. That is why the EPA, which
+has no virtual-photon dependence, still has NLL terms: they are flux
+effects. Its ratio to kinc2 for $|t|<M^2$ (0.95 at 1 GeV, 0.994 at
+1 TeV) falls faster than $1/\Lambda$.
+
+**Checks.**
+1. *The method on an exact integral.* The improved-WW EPA integral of
+   `pi0_ww_law.py` section 4 ($|t|<M^2$) has its own polytope, with
+   areas $F_x=A^2+2A\Lambda$ and $F_Q=A\Lambda+\Lambda^2$. Face counting
+   predicts $-\tfrac32A^2-5A\Lambda-2\Lambda^2$. A free quadratic fit over
+   4 values of $A$ and 5 of $\Lambda$ returns $-1.4993$, $-5.0010$, $-1.9986$.
+2. *The MC with $m_e$ varied* (the technique of issue #76).
+   `xsec_pi0_vegas --me` was run with $m_e$ from $10\times$ to
+   $10^{-5}\times$ nominal, i.e. $A=6.55$ to $34.2$ (8 values), and
+   $\sqrt s=1$ GeV to $10^6$ GeV in half-decade steps. Each point uses
+   $10^6\times10$ calls with two seeds; the seed-to-seed differences
+   have rms 0.82 of the quoted error. Only points with
+   $\sqrt s/m_e\le2.1\times10^9$ are fitted, which is the range already
+   validated at nominal $m_e$; the 10 points beyond it, up to $2\times10^{10}$,
+   agree with the fit to within $1.8$ sd. A free fit of
+   $\sigma_{\rm raw}/\pi^2-V$ to $A^2,A\Lambda,\Lambda^2,A,\Lambda,1$
+   ($\Lambda\ge10.9$, 50 points, $\chi^2/{\rm ndf}=41/44$) gives
+
+   | term | derived | fit, $\Lambda\ge8.6$ | $\Lambda\ge10.9$ | $\Lambda\ge13.2$ | $\Lambda\ge15.5$ |
+   |---|---|---|---|---|---|
+   | $A^2$ | $-1.5$ | $-1.4985(9)$ | $-1.5000(18)$ | $-1.5002(30)$ | $-1.4999(58)$ |
+   | $A\Lambda$ | $-8$ | $-8.011(3)$ | $-8.003(5)$ | $-7.993(8)$ | $-8.001(12)$ |
+   | $\Lambda^2$ | $-6$ | $-5.990(2)$ | $-5.992(4)$ | $-6.006(6)$ | $-6.010(9)$ |
+
+   An added $A^3$ term fits to $-0.0001(3)$. With the LL terms freed as
+   well, the fit returns $0.9998$, $3.0010$, $1.6644$ for $1$, $3$, $5/3$.
+   With $N$ fixed, the NNLL fit has $\chi^2/{\rm ndf}=47.5/47$. The
+   quoted $d$'s cover the spread over fit ranges and seeds.
+
+**MC vs LL vs LL+NLL** (nominal $m_e$; the pinned values of Step 3):
+
+| $\sqrt s$/GeV | $\Lambda$ | MC/LL | MC/(LL+NLL) | MC/(LL+NLL+NNLL) |
+|---|---|---|---|---|
+| 1 | 4.00 | 0.486 | 1.105 | 1.041 |
+| 3 | 6.20 | 0.613 | 1.013 | 1.003 |
+| 10 | 8.61 | 0.696 | 0.9990 | 1.0002 |
+| 30 | 10.81 | 0.745 | 0.9962 | 0.9999 |
+| 100 | 13.22 | 0.784 | 0.9956 | 0.9999 |
+| 1000 | 17.82 | 0.831 | 0.9959 | 0.9999 |
+| $10^4$ | 22.43 | 0.862 | 0.9966 | 0.9998 |
+| $10^6$ | 31.64 | 0.898 | 0.9977 | 0.9999 |
+
+From 10 GeV up, LL+NLL is within 0.44 % of the MC (LL alone: 30 %),
+and with the NNLL terms within 0.02 %. At 1 and 3 GeV what is left is
+$M^2/s$ power corrections, which no log series contains. At large
+$\Lambda$,
+$\mathrm{MC/LL}=1-\tfrac{18}{5\Lambda}+\bigl(\tfrac{42}{25}A+\tfrac35d_\Lambda\bigr)/\Lambda^2+\dots$.
+This series converges slowly (0.886 from the first two terms at
+$10^6$ GeV), so use the polynomials themselves.
+
+**Not derived:** the NNLL $d_A,d_\Lambda,d_0$. Their sources are listed
+above (the line and edge corrections), but they were not computed.
 
 #### Acceptance cuts: what makes the cross-section "decent"
 
@@ -647,6 +746,10 @@ $t_1\sim10^{-11}$. That is not repeated here.
   (about 25 s, ends with PASS). It has the angle-cut plateau integral, its
   trace check, the comparison with VEGAS at six angles, the expansion
   fit and the EPA comparison (issue #115).
+- **Also in the repo:** [`scripts/pi0_nll.py`](../scripts/pi0_nll.py)
+  (about 7 s, ends with PASS). It has the face-counting NLL derivation,
+  its test on the exact EPA integral, the fit to the $m_e$-varied VEGAS
+  runs (embedded), and the MC/LL/LL+NLL table (issue #116).
 - **Not in the repo:** the VEGAS scan data files (`build/*.txt`). The
   script embeds only pinned values from the uncut scan and the seven EPA
   comparison energies, not the fixed-$t_0$ scan (`build/t001.txt`).
@@ -745,8 +848,14 @@ Two things were unresolved. The first is now settled (issue #80).
    $f(z)=(2+z^2)^2\ln(1/z)-(1-z^2)(3+z^2)$ gives 1263 pb at 10 GeV. That
    lies between the cut and uncut values, where the old normalisation
    (599 and 844 pb) did not.
-2. **The $O(1/\Lambda)$ coefficients** behind the MC/LL ratio rising
-   toward 1 have not been derived and are known only numerically. The
+2. **The $O(1/\Lambda)$ coefficients (resolved 2026-12, issue #116).**
+   The NLL terms behind the MC/LL ratio rising toward 1 are derived by
+   face counting: $-\tfrac32A^2-8A\Lambda-6\Lambda^2$, from the
+   splitting function ($-\tfrac34$ per photon) on the $x\to1$ faces
+   and the $1-Q^2_{\min}/Q^2$ deficit ($-1$ per photon) on the
+   $Q^2_{\min}$ faces. A fit to VEGAS with $m_e$ varied confirms them
+   to $0.2\%$. The NNLL terms are measured only. See
+   [Step 4](#step-4-next-to-leading-logs-issue-116). The
    constant of the angle-cut plateau has been derived (issue #115, see
    [Acceptance cuts](#acceptance-cuts-what-makes-the-cross-section-decent)):
    it is a 4-D massless integral, which reproduces VEGAS to 0.05 % from
@@ -788,8 +897,14 @@ Two things were unresolved. The first is now settled (issue #80).
   $\sigma(|t|<M^2)=1197\,$pb at 10 GeV. See
   [Still open: absolute normalisation](#still-open-absolute-normalisation),
   item 1.
-- **Still open (2026-11):** the $O(1/\Lambda)$ corrections to the LL law
-  (the MC/LL ratio is 0.61 at 3 GeV and 0.83 at 1 TeV). Not derived.
+- **Resolved (2026-12, issue #116):** the $O(1/\Lambda)$ corrections to
+  the LL law (the MC/LL ratio is 0.61 at 3 GeV and 0.83 at 1 TeV). The
+  NLL terms $-\tfrac32A^2-8A\Lambda-6\Lambda^2$ are derived by face
+  counting and confirmed by a VEGAS fit with $m_e$ varied, with
+  $A=6.6$–$34$. With them, MC/(LL+NLL) is within 0.44 % from 10 GeV
+  to $10^6$ GeV. [`scripts/pi0_nll.py`](../scripts/pi0_nll.py) checks
+  it. Still not derived: the NNLL terms $d_AA+d_\Lambda\Lambda+d_0$,
+  which are fitted (2.80, $-7.55$, 30.0).
 - **Resolved (2026-12, issue #115):** the value of the angle-cut
   plateau. It is the $s\to\infty$, massless limit of the same
   integrand, $P(0.030)=1305.72$ against VEGAS 1305.75. The naive 1950 is
