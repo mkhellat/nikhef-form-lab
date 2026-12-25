@@ -143,7 +143,11 @@
 	Options: --lo --hi --n  (log-spaced sqrt(s) grid in GeV, default
 	1, 1000, 7), --calls N (per iteration, default 200000), --iters N
 	(default 10), --seed N (seeds the vendored ranf via rcargo; default
-	is ranf's own fixed seed), --check.
+	is ranf's own fixed seed), --me M (electron mass in GeV, default
+	0.000511; varying it varies A = ln(M^2/m_e^2), which is how
+	../scripts/pi0_nll.py separates the next-to-leading-log
+	coefficients, issue #116; it changes only the kinematics, the
+	pb conversion does not involve m_e), --check.
 
 	References for method: G. P. Lepage, J. Comput. Phys. 27 (1978) 192
 	(VEGAS, vendored in ../vegas/vegas.c).
@@ -168,7 +172,7 @@
 
 EEMMINPUT eemminput;
 
-static const double me = 0.000511;	/* electron mass, GeV */
+static double me = 0.000511;	/* electron mass, GeV (--me) */
 static const double mpi = 0.135;	/* pi0 mass, GeV */
 static const double alpha_em = 1 / 137.0368;	/* fixed, as eee.c's alpha0 */
 static const double gam_gg = 7.8e-9;	/* Gamma(pi0 -> gamma gamma), GeV */
@@ -467,7 +471,8 @@ static void usage(const char *p)
 {
 	fprintf(stderr,
 		"usage: %s [--tmin T] [--tmax T] [--thmin TH] [--lo G] [--hi G]\n"
-		"          [--n N] [--calls N] [--iters N] [--seed N] [--check]\n", p);
+		"          [--n N] [--calls N] [--iters N] [--seed N] [--me M]\n"
+		"          [--check]\n", p);
 	exit(2);
 }
 
@@ -492,9 +497,11 @@ int main(int argc, char **argv)
 		else if (!strcmp(a, "--calls") && has) calls = atol(argv[++i]);
 		else if (!strcmp(a, "--iters") && has) iters = atoi(argv[++i]);
 		else if (!strcmp(a, "--seed") && has) seed = atol(argv[++i]);
+		else if (!strcmp(a, "--me") && has) me = atof(argv[++i]);
 		else usage(argv[0]);
 	}
-	if (n < 1 || lo <= 0 || hi < lo || calls < 16 || iters < 1)
+	if (n < 1 || lo <= 0 || hi < lo || calls < 16 || iters < 1
+	    || !(me > 0 && me < mpi))
 		usage(argv[0]);
 
 	/* ranf(nonzero) seeds the generator on its FIRST call only
