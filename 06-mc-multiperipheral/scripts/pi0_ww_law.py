@@ -210,7 +210,9 @@ VEGAS_UNCUT = [(1, 5.473354e3), (3, 1.485277e4), (10, 3.170762e4),
                (1000, 1.827511e5), (1e4, 3.266389e5), (1e5, 5.289560e5),
                (1e6, 7.993383e5)]
 # MC/LL uses raw/2s per unit V = sigma_LL/K with sigma_LL = 8 a^2 Gam/M^3 V
-# (the EPA leading log, with the corrected K of section 4).
+# (the EPA leading log, with the corrected K of section 4).  The slow
+# rise of MC/LL is the NLL term -3/2 A^2 - 8 A L - 6 L^2, derived and
+# checked in pi0_nll.py (issue #116).
 norm = 8 * alpha**2 * Gam / M**3 / float(K)
 Vu = lambda L: closed(A_num, L)
 lam = lambda sq: math.log(sq**2 / M**2)
