@@ -210,8 +210,32 @@ normalisation is settled too (2026-12, issue #80): `eee.c`'s coupling
 $g^2=32\pi\Gamma/M^3$ drops the identical-photon ½ and must be
 $64\pi\Gamma/M^3$, which gives $\sigma(\lvert t\rvert<M^2)\approx1197\,$pb
 at $\sqrt s=10\,$GeV, within 2% of the equivalent-photon value
-(gate G6).)** The earlier wording above is kept for
-the record. See
+(gate G6).)**
+
+**(Updated 2026-12: the plateau and the next-to-leading logs are
+derived, and two errata in the vendored course code are fixed.**
+- The 30 mrad plateau is the massless $s\to\infty$ limit of the
+  driver's own integrand: $P(0.030)=1305.72$, matching VEGAS to
+  0.01% at every angle from 3 mrad to 1 rad; the drop from the naive
+  leading-log 1950 is mostly the photon splitting function (issue #115,
+  `scripts/pi0_plateau.py`, gate G7).
+- The next-to-leading logs of the uncut cross section are
+  $-\tfrac32A^2-8A\Lambda-6\Lambda^2$ (raw units over $\pi^2$),
+  derived by face counting and confirmed by an $m_e$-varied fit; with
+  them the leading-log law matches the MC to 0.44% from 10 GeV up
+  (issue #116, `scripts/pi0_nll.py`).
+- `kinc2/pi0.c:12` has $-4$ where Vermaseren's (III.2) needs $-8$
+  (issue #82), and `kinc2/pickin.c:159` has a dead branch in its
+  root choice that dropped valid points at high $s$ (issue #125). The
+  vendored files stay verbatim; the drivers use
+  `kinc2-driver/pi0_corrected.c` and `pickin_corrected.c`, and guards
+  fail if either error returns (see "Known erratum" in
+  [`kinc2/README.md`](kinc2/README.md)).
+- Wide-angle VEGAS runs were biased low because the angle cut was a
+  veto edge the grid could not follow; the driver now maps the cut
+  onto a grid face (issue #150, gate G9).
+
+The earlier wording above is kept for the record. See
 [`notes/topic5-s-scaling-pi0.md`](notes/topic5-s-scaling-pi0.md) and
 [`notes/topic4-pseudoscalar-coupling.md`](notes/topic4-pseudoscalar-coupling.md).
 
